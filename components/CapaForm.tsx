@@ -10,7 +10,7 @@ import '@pnp/sp/files';
 import '@pnp/sp/sputilities';     // sp.utility.sendEmail
 import '@pnp/sp/site-users/web';  // sp.web.currentUser()
 
-type YesNo = 'Yes' | 'No';
+type YesNoEmpty = '' | 'Yes' | 'No';
 
 export interface FormState {
   shortDescription: string;            // *
@@ -22,19 +22,19 @@ export interface FormState {
   sourceDetails?: string;              // shown conditionally
 
   capaTrigger: string;                 // *
-  triggerOther?: string;               // * if KPI/Process Specific/Other
+  triggerOther?: string;               // shown conditionally
 
   detailedDescription: string;         // *
   initialContainment: string;          // *
   initialCorrections: string;          // *
   initialCommunications: string;       // *
 
-  isProductAffected: YesNo;            // *
-  productsImpacted?: string;           // * if Yes
+  isProductAffected: YesNoEmpty;       // * (now starts empty)
+  productsImpacted?: string;           // * only when Yes
   initialRiskAssessment?: string;
 }
 
-/** ---- Exact dropdown options you provided ---- */
+/** ---- Dropdown options ---- */
 const SOURCE_OPTIONS = [
   'Audit - External',
   'Audit – Internal',
@@ -72,7 +72,9 @@ const SOURCE_DETAILS_OPTIONAL_SET = new Set<string>([
   'Complaints / Adverse Events',
   'Design/Defect Management',
 ]);
+
 const getSourceDetailsMeta = (src: string) => {
+  if (!src) return { visible: false, required: false, placeholder: 'Details (optional)' };
   if (src === 'Other') {
     return { visible: true, required: true, placeholder: 'Provide details (mandatory)' };
   }
@@ -90,9 +92,22 @@ const getSourceDetailsMeta = (src: string) => {
   return { visible: false, required: false, placeholder: 'Details (optional)' };
 };
 
-/** Rules: when “trigger details” are required */
-const isTriggerDetailsRequired = (trig: string) =>
-  trig === 'Other' || trig === 'KPI Trigger' || trig === 'Process Specific Trigger';
+/** Trigger details visibility/requirement */
+const getTriggerDetailsMeta = (trig: string) => {
+  if (!trig) return { visible: false, required: false, placeholder: 'Details (optional)' };
+  if (trig === 'KPI Trigger') {
+    return { visible: true, required: true, placeholder: 'Provide details of KPI' };
+  }
+  if (trig === 'Process Specific Trigger') {
+    return { visible: true, required: true, placeholder: 'Provide details of process' };
+  }
+  if (trig === 'Other') {
+    return { visible: true, required: true, placeholder: 'Provide details of trigger' };
+  }
+  return { visible: false, required: false, placeholder: 'Details (optional)' };
+};
+
+const SUCCESS_DISPLAY_MS = 6000;
 
 const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
   const [form, setForm] = useState<FormState>({
@@ -101,10 +116,10 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
     requestorFunction: '',
     impactedFunction: '',
 
-    capaSource: '',
+    capaSource: '',          // force user selection
     sourceDetails: '',
 
-    capaTrigger: '',
+    capaTrigger: '',         // force user selection
     triggerOther: '',
 
     detailedDescription: '',
@@ -112,7 +127,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
     initialCorrections: '',
     initialCommunications: '',
 
-    isProductAffected: 'No',
+    isProductAffected: '',   // force user selection
     productsImpacted: '',
     initialRiskAssessment: '',
   });
@@ -120,9 +135,9 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
   const [files, setFiles] = useState<FileList | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
+  const [showSuccess, setShowSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Submit-first validation state
   const [touched, setTouched] = useState<{ [K in keyof FormState]?: boolean }>({});
   const [triedSubmit, setTriedSubmit] = useState(false);
 
@@ -137,10 +152,11 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
 
   const onBlur = (key: keyof FormState) => () => markTouched(key);
 
-  /** Compute meta for conditional fields */
+  /** Conditional meta */
   const sourceMeta = getSourceDetailsMeta(form.capaSource);
+  const triggerMeta = getTriggerDetailsMeta(form.capaTrigger);
 
-  /** Field-level validity (validate conditional fields only when visible+required) */
+  /** Field-level validity */
   const invalid = {
     shortDescription: !form.shortDescription.trim(),
     requestorName: !form.requestorName.trim(),
@@ -150,18 +166,17 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
     sourceDetails: sourceMeta.visible && sourceMeta.required && !form.sourceDetails?.trim(),
 
     capaTrigger: !form.capaTrigger.trim(),
-    triggerOther: isTriggerDetailsRequired(form.capaTrigger) && !form.triggerOther?.trim(),
+    triggerOther: triggerMeta.visible && triggerMeta.required && !form.triggerOther?.trim(),
 
     detailedDescription: !form.detailedDescription.trim(),
     initialContainment: !form.initialContainment.trim(),
     initialCorrections: !form.initialCorrections.trim(),
     initialCommunications: !form.initialCommunications.trim(),
 
-    isProductAffected: !form.isProductAffected,
+    isProductAffected: !form.isProductAffected, // '' invalid
     productsImpacted: form.isProductAffected === 'Yes' && !form.productsImpacted?.trim(),
   };
 
-  // Show error if a field is invalid AND (touched OR user tried to submit)
   const showError = (k: keyof typeof invalid) =>
     invalid[k] && (touched[k as keyof FormState] || triedSubmit);
 
@@ -170,7 +185,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
 
   const canSubmit = useMemo(() => Object.values(invalid).every(v => !v), [invalid]);
 
-  /** Optional: prefill requestor name from current user */
+  /** Prefill requestor name from current user (optional) */
   useEffect(() => {
     (async () => {
       try {
@@ -223,7 +238,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
           : form.capaSource
       ],
       ['CAPA Trigger',
-        isTriggerDetailsRequired(form.capaTrigger)
+        triggerMeta.visible
           ? `${form.capaTrigger} – ${val(form.triggerOther)}`
           : form.capaTrigger
       ],
@@ -231,7 +246,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
       ['Initial containment actions taken', val(form.initialContainment).replace(/\n/g, '<br/>')],
       ['Initial corrections taken', val(form.initialCorrections).replace(/\n/g, '<br/>')],
       ['Initial communications done', val(form.initialCommunications).replace(/\n/g, '<br/>')],
-      ['Is Product Affected?', form.isProductAffected],
+      ['Is Product Affected?', form.isProductAffected || '—'],
       ['Products impacted', form.isProductAffected === 'Yes' ? val(form.productsImpacted).replace(/\n/g, '<br/>') : '—'],
       ['Initial Risk Assessment', val(form.initialRiskAssessment).replace(/\n/g, '<br/>')],
     ];
@@ -261,18 +276,17 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
   };
 
   const submit = async () => {
-    setTriedSubmit(true);   // show per-field errors if any are missing
+    setTriedSubmit(true);
     setSuccess(null);
     setError(null);
 
-    if (!canSubmit) return; // stop here; errors are already shown inline
+    if (!canSubmit) return;
 
     setSubmitting(true);
     try {
       const currentUser = await sp.web.currentUser();
-      const fromEmail = currentUser.Email;
       const links = await uploadFilesAndGetLinks();
-      const subject = `CAPA: ${form.shortDescription} | Affected: ${form.isProductAffected}`;
+      const subject = `CAPA: ${form.shortDescription} | Affected: ${form.isProductAffected || 'N/A'}`;
       const body = buildHtmlBody(links, currentUser);
 
       await (sp as unknown as SPFI & { utility: any }).utility.sendEmail({
@@ -281,11 +295,14 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
         Body: body,
         AdditionalHeaders: {
           'content-type': 'text/html',
-          'Reply-To': fromEmail,
+          'Reply-To': currentUser.Email,
         },
       });
 
       setSuccess('Your CAPA request was sent successfully.');
+      setShowSuccess(true);
+
+      // reset for next use
       setForm({
         shortDescription: '',
         requestorName: '',
@@ -299,19 +316,43 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
         initialContainment: '',
         initialCorrections: '',
         initialCommunications: '',
-        isProductAffected: 'No',
+        isProductAffected: '',
         productsImpacted: '',
         initialRiskAssessment: '',
       });
       setFiles(null);
       setTouched({});
       setTriedSubmit(false);
+
+      window.setTimeout(() => {
+        setShowSuccess(false);
+        setSuccess(null);
+      }, SUCCESS_DISPLAY_MS);
     } catch (e: any) {
       setError(e?.message || 'Failed to submit CAPA.');
     } finally {
       setSubmitting(false);
     }
   };
+
+  /** Success screen replaces the form after submit */
+  if (showSuccess) {
+    return (
+      <div className={styles.successView}>
+        <div className={styles.successIcon} aria-hidden>✅</div>
+        <h2 className={styles.successTitle}>CAPA submitted</h2>
+        <p className={styles.successText}>{success || 'Your CAPA request was sent successfully.'}</p>
+        <div className={styles.actions} style={{ marginTop: 12 }}>
+          <button
+            className={`${styles.btn} ${styles.primary}`}
+            onClick={() => { setShowSuccess(false); setSuccess(null); }}
+          >
+            Submit another
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.root}>
@@ -386,24 +427,27 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
       </div>
 
       {/* Source details: render only when visible */}
-      {sourceMeta.visible && (
-        <div className={styles.row}>
-          <label className={styles.label}>
-            {sourceMeta.required ? 'Source details *' : 'Source details (optional)'}
-          </label>
-          <input
-            className={inputClass('sourceDetails', styles.input)}
-            value={form.sourceDetails}
-            onChange={onChange('sourceDetails')}
-            onBlur={onBlur('sourceDetails')}
-            placeholder={sourceMeta.placeholder}
-            required={sourceMeta.required}
-          />
-          {showError('sourceDetails') && (
-            <span className={styles.error}>Details are required for “Other”</span>
-          )}
-        </div>
-      )}
+      {(() => {
+        const visible = getSourceDetailsMeta(form.capaSource).visible;
+        return visible ? (
+          <div className={styles.row}>
+            <label className={styles.label}>
+              {getSourceDetailsMeta(form.capaSource).required ? 'Source details *' : 'Source details (optional)'}
+            </label>
+            <input
+              className={inputClass('sourceDetails', styles.input)}
+              value={form.sourceDetails}
+              onChange={onChange('sourceDetails')}
+              onBlur={onBlur('sourceDetails')}
+              placeholder={getSourceDetailsMeta(form.capaSource).placeholder}
+              required={getSourceDetailsMeta(form.capaSource).required}
+            />
+            {showError('sourceDetails') && (
+              <span className={styles.error}>Details are required for “Other”</span>
+            )}
+          </div>
+        ) : null;
+      })()}
 
       {/* CAPA Trigger */}
       <div className={styles.row}>
@@ -423,39 +467,30 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
         {showError('capaTrigger') && <span className={styles.error}>CAPA Trigger is required</span>}
       </div>
 
-      {/* Trigger details: show for KPI/Process Specific/Other */}
-      {(form.capaTrigger === 'KPI Trigger' ||
-        form.capaTrigger === 'Process Specific Trigger' ||
-        form.capaTrigger === 'Other') && (
-        <div className={styles.row}>
-          <label className={styles.label}>
-            {isTriggerDetailsRequired(form.capaTrigger) ? 'Trigger details *' : 'Trigger details (optional)'}
-          </label>
-          <input
-            className={inputClass('triggerOther', styles.input)}
-            value={form.triggerOther}
-            onChange={onChange('triggerOther')}
-            onBlur={onBlur('triggerOther')}
-            placeholder={
-              form.capaTrigger === 'KPI Trigger'
-                ? 'Provide details of KPI'
-                : form.capaTrigger === 'Process Specific Trigger'
-                ? 'Provide details of process'
-                : 'Provide details of trigger'
-            }
-            required={isTriggerDetailsRequired(form.capaTrigger)}
-          />
-          {showError('triggerOther') && (
-            <span className={styles.error}>
-              {form.capaTrigger === 'KPI Trigger'
-                ? 'Please provide details of KPI'
-                : form.capaTrigger === 'Process Specific Trigger'
-                ? 'Please provide details of process'
-                : 'Trigger details are required'}
-            </span>
-          )}
-        </div>
-      )}
+      {/* Trigger details: only when visible */}
+      {(() => {
+        const meta = getTriggerDetailsMeta(form.capaTrigger);
+        return meta.visible ? (
+          <div className={styles.row}>
+            <label className={styles.label}>
+              {meta.required ? 'Trigger details *' : 'Trigger details (optional)'}
+            </label>
+            <input
+              className={inputClass('triggerOther', styles.input)}
+              value={form.triggerOther}
+              onChange={onChange('triggerOther')}
+              onBlur={onBlur('triggerOther')}
+              placeholder={meta.placeholder}
+              required={meta.required}
+            />
+            {showError('triggerOther') && (
+              <span className={styles.error}>
+                {meta.placeholder.replace('Provide', 'Please provide')}
+              </span>
+            )}
+          </div>
+        ) : null;
+      })()}
 
       {/* Long text sections */}
       <div className={styles.row}>
@@ -466,7 +501,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
           value={form.detailedDescription}
           onChange={onChange('detailedDescription')}
           onBlur={onBlur('detailedDescription')}
-          placeholder="Include all available information and answers to Who/When/Where/How/Why"
+          placeholder="Include answers to Who/When/Where/How/Why"
           required
         />
         {showError('detailedDescription') && <span className={styles.error}>Detailed description is required</span>}
@@ -480,7 +515,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
           value={form.initialContainment}
           onChange={onChange('initialContainment')}
           onBlur={onBlur('initialContainment')}
-          placeholder="Details of containment actions done before submitting the request. If no actions taken until submission, use 'None'."
+          placeholder="What immediate actions were taken? (Use 'None' if not applicable)"
           required
         />
         {showError('initialContainment') && <span className={styles.error}>Initial containment is required</span>}
@@ -494,7 +529,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
           value={form.initialCorrections}
           onChange={onChange('initialCorrections')}
           onBlur={onBlur('initialCorrections')}
-          placeholder="Details of corrections done before submitting the request. If no actions taken until submission, use 'None'."
+          placeholder="Corrections done so far (Use 'None' if not applicable)"
           required
         />
         {showError('initialCorrections') && <span className={styles.error}>Initial corrections are required</span>}
@@ -508,7 +543,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
           value={form.initialCommunications}
           onChange={onChange('initialCommunications')}
           onBlur={onBlur('initialCommunications')}
-          placeholder="Details of communications done regarding the problem. If no communications made, use 'None'."
+          placeholder="Who was informed and how? (Use 'None' if not applicable)"
           required
         />
         {showError('initialCommunications') && <span className={styles.error}>Initial communications are required</span>}
@@ -524,27 +559,31 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
           onBlur={onBlur('isProductAffected')}
           required
         >
+          <option value="" disabled>-- Select Yes/No --</option>
           <option value="Yes">Yes</option>
           <option value="No">No</option>
         </select>
         {showError('isProductAffected') && <span className={styles.error}>Please select Yes/No</span>}
       </div>
 
-      <div className={styles.row}>
-        <label className={styles.label}>
-          Products impacted {form.isProductAffected === 'Yes' ? '*' : '(optional)'}
-        </label>
-        <textarea
-          className={inputClass('productsImpacted', styles.textarea)}
-          rows={3}
-          value={form.productsImpacted}
-          onChange={onChange('productsImpacted')}
-          onBlur={onBlur('productsImpacted')}
-          placeholder="List of products impacted by the issue."
-          required={form.isProductAffected === 'Yes'}
-        />
-        {showError('productsImpacted') && <span className={styles.error}>Products impacted are required when “Yes”</span>}
-      </div>
+      {/* Products impacted: only when Yes */}
+      {form.isProductAffected === 'Yes' && (
+        <div className={styles.row}>
+          <label className={styles.label}>Products impacted *</label>
+          <textarea
+            className={inputClass('productsImpacted', styles.textarea)}
+            rows={3}
+            value={form.productsImpacted}
+            onChange={onChange('productsImpacted')}
+            onBlur={onBlur('productsImpacted')}
+            placeholder="List of products/models/SKUs/lots"
+            required
+          />
+          {showError('productsImpacted') && (
+            <span className={styles.error}>Products impacted are required when “Yes”</span>
+          )}
+        </div>
+      )}
 
       <div className={styles.row}>
         <label className={styles.label}>Initial Risk Assessment (optional)</label>
@@ -554,7 +593,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
           value={form.initialRiskAssessment}
           onChange={onChange('initialRiskAssessment')}
           onBlur={onBlur('initialRiskAssessment')}
-          placeholder="Details of any evaluation of risk that was performed for the issue"
+          placeholder="Any preliminary risk notes"
         />
       </div>
 
@@ -562,7 +601,6 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
       <div className={styles.row}>
         <label className={styles.label}>Attachments (optional)</label>
         <input className={styles.input} type="file" multiple onChange={(e) => setFiles(e.target.files)} />
-        {/* <small>Files will be uploaded to <b>Shared Documents/CapaForm</b> and linked in the email.</small> */}
       </div>
 
       {/* Actions */}
@@ -580,15 +618,15 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
               requestorName: '',
               requestorFunction: '',
               impactedFunction: '',
-              capaSource: SOURCE_OPTIONS[0],
+              capaSource: '',
               sourceDetails: '',
-              capaTrigger: TRIGGER_OPTIONS[0],
+              capaTrigger: '',
               triggerOther: '',
               detailedDescription: '',
               initialContainment: '',
               initialCorrections: '',
               initialCommunications: '',
-              isProductAffected: 'No',
+              isProductAffected: '',
               productsImpacted: '',
               initialRiskAssessment: '',
             });
@@ -603,8 +641,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
         </button>
       </div>
 
-      {/* Only backend errors/success below */}
-      {success && <div className={`${styles.msg} ${styles.success}`}>{success}</div>}
+      {/* Backend errors (only when something fails) */}
       {error && <div className={`${styles.msg} ${styles.err}`}>{error}</div>}
     </div>
   );
