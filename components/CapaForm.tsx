@@ -356,294 +356,302 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
 
   return (
     <div className={styles.root}>
-      {/* Short Description */}
-      <div className={styles.row}>
-        <label className={styles.label}>Short Description *</label>
-        <input
-          className={inputClass('shortDescription', styles.input)}
-          value={form.shortDescription}
-          onChange={onChange('shortDescription')}
-          onBlur={onBlur('shortDescription')}
-          placeholder="Headline of the issue"
-          required
-        />
-        {showError('shortDescription') && <span className={styles.error}>Short Description is required</span>}
-      </div>
-
-      {/* Requestor */}
-      <div className={styles.row}>
-        <label className={styles.label}>Requestor name *</label>
-        <input
-          className={inputClass('requestorName', styles.input)}
-          value={form.requestorName}
-          onChange={onChange('requestorName')}
-          onBlur={onBlur('requestorName')}
-          placeholder="Your name"
-          required
-        />
-        {showError('requestorName') && <span className={styles.error}>Requestor name is required</span>}
-      </div>
-
-      <div className={styles.row}>
-        <label className={styles.label}>Requestor function *</label>
-        <input
-          className={inputClass('requestorFunction', styles.input)}
-          value={form.requestorFunction}
-          onChange={onChange('requestorFunction')}
-          onBlur={onBlur('requestorFunction')}
-          placeholder="Function/organization reporting the issue"
-          required
-        />
-        {showError('requestorFunction') && <span className={styles.error}>Requestor function is required</span>}
-      </div>
-
-      <div className={styles.row}>
-        <label className={styles.label}>Impacted function (optional)</label>
-        <input
-          className={styles.input}
-          value={form.impactedFunction}
-          onChange={onChange('impactedFunction')}
-          onBlur={onBlur('impactedFunction')}
-          placeholder="Function/organization impacted by the issue"
-        />
-      </div>
-
-      {/* CAPA Source */}
-      <div className={styles.row}>
-        <label className={styles.label}>CAPA Source *</label>
-        <select
-          className={inputClass('capaSource', styles.select)}
-          value={form.capaSource}
-          onChange={onChange('capaSource')}
-          onBlur={onBlur('capaSource')}
-          required
-        >
-          <option value="" disabled>-- Select CAPA Source --</option>
-          {SOURCE_OPTIONS.map(o => (
-            <option key={o} value={o}>{o}</option>
-          ))}
-        </select>
-        {showError('capaSource') && <span className={styles.error}>CAPA Source is required</span>}
-      </div>
-
-      {/* Source details: render only when visible */}
-      {(() => {
-        const visible = getSourceDetailsMeta(form.capaSource).visible;
-        return visible ? (
+      <div className={styles.formContainer}>
+        {/* LEFT COLUMN - Single-line fields */}
+        <div className={styles.leftColumn}>
+          {/* Short Description */}
           <div className={styles.row}>
-            <label className={styles.label}>
-              {getSourceDetailsMeta(form.capaSource).required ? 'Source details *' : 'Source details (optional)'}
-            </label>
+            <label className={styles.label}>Short Description *</label>
             <input
-              className={inputClass('sourceDetails', styles.input)}
-              value={form.sourceDetails}
-              onChange={onChange('sourceDetails')}
-              onBlur={onBlur('sourceDetails')}
-              placeholder={getSourceDetailsMeta(form.capaSource).placeholder}
-              required={getSourceDetailsMeta(form.capaSource).required}
+              className={inputClass('shortDescription', styles.input)}
+              value={form.shortDescription}
+              onChange={onChange('shortDescription')}
+              onBlur={onBlur('shortDescription')}
+              placeholder="Headline of the issue"
+              required
             />
-            {showError('sourceDetails') && (
-              <span className={styles.error}>Details are required for “Other”</span>
-            )}
+            {showError('shortDescription') && <span className={styles.error}>Short Description is required</span>}
           </div>
-        ) : null;
-      })()}
 
-      {/* CAPA Trigger */}
-      <div className={styles.row}>
-        <label className={styles.label}>CAPA Trigger *</label>
-        <select
-          className={inputClass('capaTrigger', styles.select)}
-          value={form.capaTrigger}
-          onChange={onChange('capaTrigger')}
-          onBlur={onBlur('capaTrigger')}
-          required
-        >
-          <option value="" disabled>-- Select CAPA Trigger --</option>
-          {TRIGGER_OPTIONS.map(o => (
-            <option key={o} value={o}>{o}</option>
-          ))}
-        </select>
-        {showError('capaTrigger') && <span className={styles.error}>CAPA Trigger is required</span>}
-      </div>
-
-      {/* Trigger details: only when visible */}
-      {(() => {
-        const meta = getTriggerDetailsMeta(form.capaTrigger);
-        return meta.visible ? (
-          <div className={styles.row}>
-            <label className={styles.label}>
-              {meta.required ? 'Trigger details *' : 'Trigger details (optional)'}
-            </label>
-            <input
-              className={inputClass('triggerOther', styles.input)}
-              value={form.triggerOther}
-              onChange={onChange('triggerOther')}
-              onBlur={onBlur('triggerOther')}
-              placeholder={meta.placeholder}
-              required={meta.required}
-            />
-            {showError('triggerOther') && (
-              <span className={styles.error}>
-                {meta.placeholder.replace('Provide', 'Please provide')}
-              </span>
-            )}
-          </div>
-        ) : null;
-      })()}
-
-      {/* Long text sections */}
-      <div className={styles.row}>
-        <label className={styles.label}>CAPA Request detailed description *</label>
-        <textarea
-          className={inputClass('detailedDescription', styles.textarea)}
-          rows={6}
-          value={form.detailedDescription}
-          onChange={onChange('detailedDescription')}
-          onBlur={onBlur('detailedDescription')}
-          placeholder="Include answers to Who/When/Where/How/Why"
-          required
-        />
-        {showError('detailedDescription') && <span className={styles.error}>Detailed description is required</span>}
-      </div>
-
-      <div className={styles.row}>
-        <label className={styles.label}>Initial containment actions taken *</label>
-        <textarea
-          className={inputClass('initialContainment', styles.textarea)}
-          rows={4}
-          value={form.initialContainment}
-          onChange={onChange('initialContainment')}
-          onBlur={onBlur('initialContainment')}
-          placeholder="What immediate actions were taken? (Use 'None' if not applicable)"
-          required
-        />
-        {showError('initialContainment') && <span className={styles.error}>Initial containment is required</span>}
-      </div>
-
-      <div className={styles.row}>
-        <label className={styles.label}>Initial corrections taken *</label>
-        <textarea
-          className={inputClass('initialCorrections', styles.textarea)}
-          rows={4}
-          value={form.initialCorrections}
-          onChange={onChange('initialCorrections')}
-          onBlur={onBlur('initialCorrections')}
-          placeholder="Corrections done so far (Use 'None' if not applicable)"
-          required
-        />
-        {showError('initialCorrections') && <span className={styles.error}>Initial corrections are required</span>}
-      </div>
-
-      <div className={styles.row}>
-        <label className={styles.label}>Initial communications done *</label>
-        <textarea
-          className={inputClass('initialCommunications', styles.textarea)}
-          rows={4}
-          value={form.initialCommunications}
-          onChange={onChange('initialCommunications')}
-          onBlur={onBlur('initialCommunications')}
-          placeholder="Who was informed and how? (Use 'None' if not applicable)"
-          required
-        />
-        {showError('initialCommunications') && <span className={styles.error}>Initial communications are required</span>}
-      </div>
-
-      {/* Product & risk */}
-      <div className={styles.row}>
-        <label className={styles.label}>Is Product Affected? *</label>
-        <select
-          className={inputClass('isProductAffected', styles.select)}
-          value={form.isProductAffected}
-          onChange={onChange('isProductAffected')}
-          onBlur={onBlur('isProductAffected')}
-          required
-        >
-          <option value="" disabled>-- Select Yes/No --</option>
-          <option value="Yes">Yes</option>
-          <option value="No">No</option>
-        </select>
-        {showError('isProductAffected') && <span className={styles.error}>Please select Yes/No</span>}
-      </div>
-
-      {/* Products impacted: only when Yes */}
-      {form.isProductAffected === 'Yes' && (
+        {/* Requestor */}
         <div className={styles.row}>
-          <label className={styles.label}>Products impacted *</label>
-          <textarea
-            className={inputClass('productsImpacted', styles.textarea)}
-            rows={3}
-            value={form.productsImpacted}
-            onChange={onChange('productsImpacted')}
-            onBlur={onBlur('productsImpacted')}
-            placeholder="List of products/models/SKUs/lots"
+          <label className={styles.label}>Requestor name *</label>
+          <input
+            className={inputClass('requestorName', styles.input)}
+            value={form.requestorName}
+            onChange={onChange('requestorName')}
+            onBlur={onBlur('requestorName')}
+            placeholder="Your name"
             required
           />
-          {showError('productsImpacted') && (
-            <span className={styles.error}>Products impacted are required when “Yes”</span>
-          )}
+          {showError('requestorName') && <span className={styles.error}>Requestor name is required</span>}
         </div>
-      )}
 
-      <div className={styles.row}>
-        <label className={styles.label}>Initial Risk Assessment (optional)</label>
-        <textarea
-          className={styles.textarea}
-          rows={3}
-          value={form.initialRiskAssessment}
-          onChange={onChange('initialRiskAssessment')}
-          onBlur={onBlur('initialRiskAssessment')}
-          placeholder="Any preliminary risk notes"
-        />
+        <div className={styles.row}>
+          <label className={styles.label}>Requestor function *</label>
+          <input
+            className={inputClass('requestorFunction', styles.input)}
+            value={form.requestorFunction}
+            onChange={onChange('requestorFunction')}
+            onBlur={onBlur('requestorFunction')}
+            placeholder="Function/organization reporting the issue"
+            required
+          />
+          {showError('requestorFunction') && <span className={styles.error}>Requestor function is required</span>}
+        </div>
+
+        <div className={styles.row}>
+          <label className={styles.label}>Impacted function (optional)</label>
+          <input
+            className={styles.input}
+            value={form.impactedFunction}
+            onChange={onChange('impactedFunction')}
+            onBlur={onBlur('impactedFunction')}
+            placeholder="Function/organization impacted by the issue"
+          />
+        </div>
+
+        {/* CAPA Source */}
+        <div className={styles.row}>
+          <label className={styles.label}>CAPA Source *</label>
+          <select
+            className={inputClass('capaSource', styles.select)}
+            value={form.capaSource}
+            onChange={onChange('capaSource')}
+            onBlur={onBlur('capaSource')}
+            required
+          >
+            <option value="" disabled>-- Select CAPA Source --</option>
+            {SOURCE_OPTIONS.map(o => (
+              <option key={o} value={o}>{o}</option>
+            ))}
+          </select>
+          {showError('capaSource') && <span className={styles.error}>CAPA Source is required</span>}
+        </div>
+
+        {/* Source details: render only when visible */}
+        {(() => {
+          const visible = getSourceDetailsMeta(form.capaSource).visible;
+          return visible ? (
+            <div className={styles.row}>
+              <label className={styles.label}>
+                {getSourceDetailsMeta(form.capaSource).required ? 'Source details *' : 'Source details (optional)'}
+              </label>
+              <input
+                className={inputClass('sourceDetails', styles.input)}
+                value={form.sourceDetails}
+                onChange={onChange('sourceDetails')}
+                onBlur={onBlur('sourceDetails')}
+                placeholder={getSourceDetailsMeta(form.capaSource).placeholder}
+                required={getSourceDetailsMeta(form.capaSource).required}
+              />
+              {showError('sourceDetails') && (
+                <span className={styles.error}>Details are required for “Other”</span>
+              )}
+            </div>
+          ) : null;
+        })()}
+
+        {/* CAPA Trigger */}
+        <div className={styles.row}>
+          <label className={styles.label}>CAPA Trigger *</label>
+          <select
+            className={inputClass('capaTrigger', styles.select)}
+            value={form.capaTrigger}
+            onChange={onChange('capaTrigger')}
+            onBlur={onBlur('capaTrigger')}
+            required
+          >
+            <option value="" disabled>-- Select CAPA Trigger --</option>
+            {TRIGGER_OPTIONS.map(o => (
+              <option key={o} value={o}>{o}</option>
+            ))}
+          </select>
+          {showError('capaTrigger') && <span className={styles.error}>CAPA Trigger is required</span>}
+        </div>
+
+        {/* Trigger details: only when visible */}
+        {(() => {
+          const meta = getTriggerDetailsMeta(form.capaTrigger);
+          return meta.visible ? (
+            <div className={styles.row}>
+              <label className={styles.label}>
+                {meta.required ? 'Trigger details *' : 'Trigger details (optional)'}
+              </label>
+              <input
+                className={inputClass('triggerOther', styles.input)}
+                value={form.triggerOther}
+                onChange={onChange('triggerOther')}
+                onBlur={onBlur('triggerOther')}
+                placeholder={meta.placeholder}
+                required={meta.required}
+              />
+              {showError('triggerOther') && (
+                <span className={styles.error}>
+                  {meta.placeholder.replace('Provide', 'Please provide')}
+                </span>
+              )}
+            </div>
+          ) : null;
+        })()}
+
+          {/* Product & risk */}
+          <div className={styles.row}>
+            <label className={styles.label}>Is Product Affected? *</label>
+            <select
+              className={inputClass('isProductAffected', styles.select)}
+              value={form.isProductAffected}
+              onChange={onChange('isProductAffected')}
+              onBlur={onBlur('isProductAffected')}
+              required
+            >
+              <option value="" disabled>-- Select Yes/No --</option>
+              <option value="Yes">Yes</option>
+              <option value="No">No</option>
+            </select>
+            {showError('isProductAffected') && <span className={styles.error}>Please select Yes/No</span>}
+          </div>
+
+          {/* Attachments */}
+          <div className={styles.row}>
+            <label className={styles.label}>Attachments (optional)</label>
+            <input className={styles.input} type="file" multiple onChange={(e) => setFiles(e.target.files)} />
+          </div>
+        </div>
+
+        {/* RIGHT COLUMN - Multi-line fields */}
+        <div className={styles.rightColumn}>
+          {/* Long text sections */}
+          <div className={styles.row}>
+            <label className={styles.label}>CAPA Request detailed description *</label>
+          <textarea
+            className={inputClass('detailedDescription', styles.textarea)}
+            rows={6}
+            value={form.detailedDescription}
+            onChange={onChange('detailedDescription')}
+            onBlur={onBlur('detailedDescription')}
+            placeholder="Include answers to Who/When/Where/How/Why"
+            required
+          />
+          {showError('detailedDescription') && <span className={styles.error}>Detailed description is required</span>}
+        </div>
+
+        <div className={styles.row}>
+          <label className={styles.label}>Initial containment actions taken *</label>
+          <textarea
+            className={inputClass('initialContainment', styles.textarea)}
+            rows={4}
+            value={form.initialContainment}
+            onChange={onChange('initialContainment')}
+            onBlur={onBlur('initialContainment')}
+            placeholder="What immediate actions were taken? (Use 'None' if not applicable)"
+            required
+          />
+          {showError('initialContainment') && <span className={styles.error}>Initial containment is required</span>}
+        </div>
+
+        <div className={styles.row}>
+          <label className={styles.label}>Initial corrections taken *</label>
+          <textarea
+            className={inputClass('initialCorrections', styles.textarea)}
+            rows={4}
+            value={form.initialCorrections}
+            onChange={onChange('initialCorrections')}
+            onBlur={onBlur('initialCorrections')}
+            placeholder="Corrections done so far (Use 'None' if not applicable)"
+            required
+          />
+          {showError('initialCorrections') && <span className={styles.error}>Initial corrections are required</span>}
+        </div>
+
+        <div className={styles.row}>
+          <label className={styles.label}>Initial communications done *</label>
+          <textarea
+            className={inputClass('initialCommunications', styles.textarea)}
+            rows={4}
+            value={form.initialCommunications}
+            onChange={onChange('initialCommunications')}
+            onBlur={onBlur('initialCommunications')}
+            placeholder="Who was informed and how? (Use 'None' if not applicable)"
+            required
+          />
+          {showError('initialCommunications') && <span className={styles.error}>Initial communications are required</span>}
+        </div>
+
+        {/* Products impacted: only when Yes */}
+        {form.isProductAffected === 'Yes' && (
+          <div className={styles.row}>
+            <label className={styles.label}>Products impacted *</label>
+            <textarea
+              className={inputClass('productsImpacted', styles.textarea)}
+              rows={3}
+              value={form.productsImpacted}
+              onChange={onChange('productsImpacted')}
+              onBlur={onBlur('productsImpacted')}
+              placeholder="Details of any evaluation of risk that was performed for the issue"
+              required
+            />
+            {showError('productsImpacted') && (
+              <span className={styles.error}>Products impacted are required when “Yes”</span>
+            )}
+          </div>
+        )}
+
+        <div className={styles.row}>
+          <label className={styles.label}>Initial Risk Assessment (optional)</label>
+          <textarea
+            className={styles.textarea}
+            rows={3}
+            value={form.initialRiskAssessment}
+            onChange={onChange('initialRiskAssessment')}
+            onBlur={onBlur('initialRiskAssessment')}
+            placeholder="Any preliminary risk notes"
+          />
+          </div>
+        </div>
       </div>
 
-      {/* Attachments */}
-      <div className={styles.row}>
-        <label className={styles.label}>Attachments (optional)</label>
-        <input className={styles.input} type="file" multiple onChange={(e) => setFiles(e.target.files)} />
-      </div>
-
-      {/* Actions */}
+      {/* Actions - Outside form container */}
       <div className={styles.actions}>
-        <button className={`${styles.btn} ${styles.primary}`} onClick={submit} disabled={submitting}>
-          {submitting ? 'Submitting…' : 'Submit CAPA'}
-        </button>
-        <button
-          className={`${styles.btn} ${styles.secondary}`}
-          type="button"
-          disabled={submitting}
-          onClick={() => {
-            setForm({
-              shortDescription: '',
-              requestorName: '',
-              requestorFunction: '',
-              impactedFunction: '',
-              capaSource: '',
-              sourceDetails: '',
-              capaTrigger: '',
-              triggerOther: '',
-              detailedDescription: '',
-              initialContainment: '',
-              initialCorrections: '',
-              initialCommunications: '',
-              isProductAffected: '',
-              productsImpacted: '',
-              initialRiskAssessment: '',
-            });
-            setFiles(null);
-            setSuccess(null);
-            setError(null);
-            setTouched({});
-            setTriedSubmit(false);
-          }}
-        >
-          Reset
-        </button>
-      </div>
+          <button className={`${styles.btn} ${styles.primary}`} onClick={submit} disabled={submitting}>
+            {submitting ? 'Submitting…' : 'Submit CAPA'}
+          </button>
+          <button
+            className={`${styles.btn} ${styles.secondary}`}
+            type="button"
+            disabled={submitting}
+            onClick={() => {
+              setForm({
+                shortDescription: '',
+                requestorName: '',
+                requestorFunction: '',
+                impactedFunction: '',
+                capaSource: '',
+                sourceDetails: '',
+                capaTrigger: '',
+                triggerOther: '',
+                detailedDescription: '',
+                initialContainment: '',
+                initialCorrections: '',
+                initialCommunications: '',
+                isProductAffected: '',
+                productsImpacted: '',
+                initialRiskAssessment: '',
+              });
+              setFiles(null);
+              setSuccess(null);
+              setError(null);
+              setTouched({});
+              setTriedSubmit(false);
+            }}
+          >
+            Reset
+          </button>
+        </div>
 
-      {/* Backend errors (only when something fails) */}
-      {error && <div className={`${styles.msg} ${styles.err}`}>{error}</div>}
-    </div>
+        {/* Backend errors (only when something fails) */}
+        {error && <div className={`${styles.msg} ${styles.err}`}>{error}</div>}
+      </div>
   );
 };
 
