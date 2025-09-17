@@ -462,7 +462,7 @@ const CapaForm: React.FC<ICapaFormProps> = ({ sp, toEmail }) => {
       const currentUser = await sp.web.currentUser();
       const fileInfos = await uploadFilesAndGetLinks();
 
-      const subject = `[New_CAPA_Request] -${nextTrackId}: ${form.shortDescription}`;
+      const subject = `[New_CAPA_Request] - ${nextTrackId}: ${form.shortDescription}`;
       const body = buildHtmlBody(fileInfos, currentUser, nextTrackId);
 
       // 3) Send the email
