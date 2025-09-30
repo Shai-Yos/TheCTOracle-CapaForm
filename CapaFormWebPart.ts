@@ -21,7 +21,9 @@ export default class CapaFormWebPart extends BaseClientSideWebPart<ICapaFormWebP
   public render(): void {
     const element: React.ReactElement<ICapaFormProps> = React.createElement(CapaForm, {
       sp: spInstance(),                               // <- uses your shared sp()
-      toEmail: this.properties.toEmail || 'capa-functional@contoso.com'
+      toEmail: this.properties.toEmail || 'capa-functional@contoso.com',
+      msGraphClientFactory: this.context.msGraphClientFactory,
+      aadTokenProviderFactory: this.context.aadTokenProviderFactory
     });
 
     ReactDom.render(element, this.domElement);
