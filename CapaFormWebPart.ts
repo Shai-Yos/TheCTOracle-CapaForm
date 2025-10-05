@@ -8,22 +8,28 @@ import { setupSP, sp as spInstance } from '../../Shared/setupSP';
 
 export interface ICapaFormWebPartProps {
   toEmail: string;
+  msalClientId?: string;
+  msalAuthority?: string;     // e.g. https://login.microsoftonline.com/<tenantId>
+  msalRedirectUri?: string;   // the exact page hosting the web part
 }
 
 export default class CapaFormWebPart extends BaseClientSideWebPart<ICapaFormWebPartProps> {
 
   public async onInit(): Promise<void> {
     await super.onInit();
-    // Initialize your PnPjs singleton with the WP context
     setupSP(this.context);
   }
 
   public render(): void {
     const element: React.ReactElement<ICapaFormProps> = React.createElement(CapaForm, {
-      sp: spInstance(),                               // <- uses your shared sp()
+      sp: spInstance(),
       toEmail: this.properties.toEmail || 'capa-functional@contoso.com',
-      msGraphClientFactory: this.context.msGraphClientFactory,
-      aadTokenProviderFactory: this.context.aadTokenProviderFactory
+      aadTokenProviderFactory: this.context.aadTokenProviderFactory,
+
+      // Pass your MSAL app settings to the React component
+      msalClientId: this.properties.msalClientId,
+      msalAuthority: this.properties.msalAuthority,
+      msalRedirectUri: this.properties.msalRedirectUri
     });
 
     ReactDom.render(element, this.domElement);
@@ -49,6 +55,18 @@ export default class CapaFormWebPart extends BaseClientSideWebPart<ICapaFormWebP
                 PropertyPaneTextField('toEmail', {
                   label: 'Recipient email',
                   placeholder: 'capa-functional@contoso.com'
+                }),
+                PropertyPaneTextField('msalClientId', {
+                  label: 'MSAL Client ID (App ID)',
+                  placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
+                }),
+                PropertyPaneTextField('msalAuthority', {
+                  label: 'MSAL Authority',
+                  placeholder: 'https://login.microsoftonline.com/<tenant-id>'
+                }),
+                PropertyPaneTextField('msalRedirectUri', {
+                  label: 'MSAL Redirect URI',
+                  placeholder: 'https://<tenant>.sharepoint.com/sites/<site>/SitePages/<page>.aspx'
                 })
               ]
             }

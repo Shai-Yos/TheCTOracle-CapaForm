@@ -1,10 +1,13 @@
-import { SPFI } from '@pnp/sp';
-import { MSGraphClientFactory } from '@microsoft/sp-http';
+// ICapaFormProps.ts
+import type { SPFI } from "@pnp/sp";
+import type { AadTokenProviderFactory } from "@microsoft/sp-http";
 
 export interface ICapaFormProps {
   sp: SPFI;
-  toEmail: string;
-  msGraphClientFactory?: MSGraphClientFactory;
-  // expose AAD token provider factory for diagnostics (optional)
-  aadTokenProviderFactory?: any;
+  toEmail?: string;
+  aadTokenProviderFactory: AadTokenProviderFactory;
+
+  msalClientId?: string;
+  msalAuthority?: string; // https://login.microsoftonline.com/<tenantId>
+  msalRedirectUri?: string;
 }
