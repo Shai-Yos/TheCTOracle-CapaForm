@@ -281,20 +281,12 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     return [];
   };
 
-  const buildHtmlBody = (attachmentInfos: Array<{name: string, url: string, size: number}>, currentUser: any) => {
+  const buildHtmlBody = (currentUser: any) => {
     const val = (v?: string) => (v && v.trim() ? v.trim() : '—');
-    const formatFileSize = (bytes: number): string => {
-      if (bytes === 0) return '0 B';
-      const k = 1024;
-      const sizes = ['B', 'KB', 'MB', 'GB'];
-      const i = Math.floor(Math.log(bytes) / Math.log(k));
-      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-    };
 
     const rows: [string, string][] = [
-      ['Submitted by', `${currentUser.Title} (${currentUser.Email})`],
+      ['Requestor name', `${currentUser.Title} (${currentUser.Email})`],
       ['Short Description', val(form.shortDescription)],
-      ['Requestor name', val(form.requestorName)],
       ['Requestor function', val(form.requestorFunction)],
       ['Impacted function', val(form.impactedFunction)],
       ['CAPA Source',
@@ -324,24 +316,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       )
       .join('');
 
-    const attachHtml =
-      attachmentInfos.length > 0
-        ? `<h3 style="margin:20px 0 10px; color:#0078d4;">📎 Attached Files (${attachmentInfos.length})</h3>
-           <div style="background:#f8f9fa; padding:15px; border-radius:5px; margin:10px 0;">
-             ${attachmentInfos
-               .map(file => 
-                 `<div style="margin:8px 0; padding:10px; background:white; border-radius:3px; border-left:4px solid #0078d4;">
-                    <strong style="color:#0078d4;">📄 ${file.name}</strong><br/>
-                    <small style="color:#666;">Size: ${formatFileSize(file.size)}</small><br/>
-                    <div style="color:#666; font-weight:500;">
-                      🔗 File stored in SharePoint (link removed)
-                    </div>
-                  </div>`
-               )
-               .join('')}
-           </div>`
-        : '';
-
+    // Attachments are sent as inline Graph attachments; no attachment summary is included in this HTML.
     return `
       <div style="font-family:Segoe UI,Arial,sans-serif; max-width:800px;">
         <h2 style="margin:0 0 20px 0; color:#0078d4; border-bottom:2px solid #0078d4; padding-bottom:10px;">
@@ -350,7 +325,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         <table cellspacing="0" cellpadding="0" style="border-collapse:collapse; width:100%; margin-bottom:20px;">
           ${rowsHtml}
         </table>
-        ${attachHtml}
+        <!-- Attachments are sent as inline Graph attachments; no attachment summary included -->
         <hr style="margin:20px 0; border:none; border-top:1px solid #eee;"/>
       </div>
     `;
@@ -365,8 +340,8 @@ const submit = async () => {
   setSubmitting(true);
 
     try {
-      // 1️⃣ Upload files (SharePoint upload disabled; attachments sent inline via Graph when possible)
-      const fileInfos = await uploadFilesAndGetLinks();
+  // 1️⃣ Upload files (SharePoint upload disabled; attachments sent inline via Graph when possible)
+  await uploadFilesAndGetLinks();
 
     // 2️⃣ Resolve current user (for name only)
     const fallbackUser = {
@@ -383,7 +358,7 @@ const submit = async () => {
 
     // 3️⃣ Prepare email content
     const subject = `[New_CAPA_REQUEST] - Topic: ${form.shortDescription ?? ''}`;
-  const body = buildHtmlBody(fileInfos, currentUser);
+  const body = buildHtmlBody(currentUser);
     const recipients = normalizeRecipients(toEmail);
     if (!recipients?.length) {
       setError('No valid recipient configured. Please contact your administrator.');
