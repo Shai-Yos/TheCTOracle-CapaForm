@@ -4,17 +4,10 @@ import { useMemo, useState, useEffect } from 'react';
 import styles from './CapaForm.module.scss';
 import { ICapaFormProps } from './ICapaFormProps';
 
-import { SPFI } from '@pnp/sp';
 import '@pnp/sp/webs';
-import '@pnp/sp/folders';
-import '@pnp/sp/files';
-import '@pnp/sp/sputilities';     // sp.utility.sendEmail
 import '@pnp/sp/site-users/web';  // sp.web.currentUser()
-import '@pnp/sp/lists';
-import '@pnp/sp/items';
-import '@pnp/sp/fields';
 
-import { initMsal, acquireToken } from '../auth/msalClient';
+import { initMsal, acquireToken } from '../../../Shared/msalClient';
 // import { sendMailWithBearerToken } from '../services/graphMail'; // <-- keep this import
 
 type YesNoEmpty = '' | 'Yes' | 'No';
@@ -119,13 +112,14 @@ const getTriggerDetailsMeta = (trig: string) => {
   helpers were intentionally deleted and any display of Track Number was
   removed from the form and emails.
   ========================================================================= */
-const SHAREPOINT_NO_REPLY_EMAIL = 'no-reply@sharepointonline.com';
-const DEFAULT_RECIPIENT = 'capa-functional@contoso.com';
 
 function normalizeRecipients(raw?: string): string[] {
   const src = (raw || '').trim();
-  const candidate = src || DEFAULT_RECIPIENT;
-  const parts = candidate.split(/[,;\s]+/).map(p => p.trim()).filter(Boolean);
+  // ⛔ Do NOT use fallback - we want validation to fail if empty
+  if (!src) {
+    return []; // Return empty array if no recipient configured
+  }
+  const parts = src.split(/[,;\s]+/).map(p => p.trim()).filter(Boolean);
   const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
   const valid = parts.filter(p => emailRe.test(p));
   return [...new Set(valid)];
@@ -250,12 +244,19 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       } catch { /* ignore */ }
     })();
 
-    const cid = msalClientId || (window as any).__MSAL_CLIENT_ID;
-    const auth = msalAuthority || (window as any).__MSAL_AUTHORITY;
-    const ruri = msalRedirectUri || (window as any).__MSAL_REDIRECT_URI;
+    // Priority: Global window variables → Property pane settings
+    const cid = (window as any).__MSAL_CLIENT_ID || msalClientId;
+    const auth = (window as any).__MSAL_AUTHORITY || msalAuthority;
+    const ruri = (window as any).__MSAL_REDIRECT_URI || msalRedirectUri;
 
     if (cid && auth && !String(cid).includes('<YOUR') && !String(auth).includes('<YOUR')) {
-      initMsal({ clientId: cid, authority: auth, redirectUri: ruri });
+      console.log('[MSAL] Initializing CapaForm with Client ID:', cid);
+      console.log('[MSAL] Authority:', auth);
+      console.log('[MSAL] Source:', (window as any).__MSAL_CLIENT_ID ? 'Global window variables' : 'Property pane');
+      // ✅ Updated to use shared msalClient with individual parameters
+      initMsal(cid, auth, ruri).catch(err => {
+        console.error('[MSAL] Initialization error:', err);
+      });
     }
 
     // Optional diagnostic: show SPO token scopes (does NOT send any email)
@@ -335,7 +336,28 @@ const submit = async () => {
   setTriedSubmit(true);
   setSuccess(null);
   setError(null);
-  if (!canSubmit) return;
+  
+  // ⛔ Check if email recipient is configured BEFORE anything else
+  console.log('[CAPA] Validating email recipient. toEmail prop:', toEmail);
+  const recipients = normalizeRecipients(toEmail);
+  console.log('[CAPA] Normalized recipients:', recipients);
+  
+  if (!recipients || recipients.length === 0) {
+    const errMsg = '❌ Email recipient not configured. Please configure the "To Email" field in the web part settings.';
+    console.error('[CAPA] Email validation failed:', errMsg);
+    setError(errMsg);
+    alert(errMsg); // Immediate user feedback
+    return; // Stop immediately
+  }
+  
+  // ⛔ Check form validation
+  if (!canSubmit) {
+    const errMsg = '❌ Please fill in all required fields before submitting.';
+    console.error('[CAPA] Form validation failed');
+    setError(errMsg);
+    alert(errMsg); // Immediate user feedback
+    return; // Stop immediately
+  }
 
   setSubmitting(true);
 
@@ -343,34 +365,28 @@ const submit = async () => {
   // 1️⃣ Upload files (SharePoint upload disabled; attachments sent inline via Graph when possible)
   await uploadFilesAndGetLinks();
 
-    // 2️⃣ Resolve current user (for name only)
-    const fallbackUser = {
-      Title: form.requestorName?.trim() || 'SharePoint Submission',
-      Email: SHAREPOINT_NO_REPLY_EMAIL,
+    // 2️⃣ Resolve current user (for email body display only; MSAL sends from authenticated user)
+    let currentUser: any = {
+      Title: form.requestorName?.trim() || 'User',
+      Email: 'user@domain.com', // Placeholder; actual email sent via MSAL delegated auth
     };
-    let currentUser: any = fallbackUser;
     try {
       const u = await sp.web.currentUser();
-      if (u) currentUser = { ...u, Title: u.Title || fallbackUser.Title, Email: u.Email || fallbackUser.Email };
+      if (u) currentUser = u;
     } catch (e) {
-      console.warn('Could not resolve current user; using SharePoint no-reply.', e);
+      console.warn('Could not resolve current user; using form data.', e);
     }
 
     // 3️⃣ Prepare email content
     const subject = `[New_CAPA_REQUEST] - Topic: ${form.shortDescription ?? ''}`;
-  const body = buildHtmlBody(currentUser);
-    const recipients = normalizeRecipients(toEmail);
-    if (!recipients?.length) {
-      setError('No valid recipient configured. Please contact your administrator.');
-      setSubmitting(false);
-      return;
-    }
+    const body = buildHtmlBody(currentUser);
 
     // 4️⃣ Try MSAL delegated Mail.Send
     let sent = false;
-    const cid = msalClientId || (window as any).__MSAL_CLIENT_ID;
-    const auth = msalAuthority || (window as any).__MSAL_AUTHORITY;
-    const ruri = msalRedirectUri || (window as any).__MSAL_REDIRECT_URI;
+    // Priority: Global window variables → Property pane settings
+    const cid = (window as any).__MSAL_CLIENT_ID || msalClientId;
+    const auth = (window as any).__MSAL_AUTHORITY || msalAuthority;
+    const ruri = (window as any).__MSAL_REDIRECT_URI || msalRedirectUri;
 
     try {
       if (!cid || !auth || String(cid).includes('<YOUR') || String(auth).includes('<YOUR')) {
@@ -378,7 +394,10 @@ const submit = async () => {
       }
 
       console.log('[MSAL] Initializing and acquiring token...');
-      initMsal({ clientId: cid, authority: auth, redirectUri: ruri });
+      console.log('[MSAL] Source:', (window as any).__MSAL_CLIENT_ID ? 'Global window variables' : 'Property pane');
+      
+      // ✅ Updated to use shared msalClient with individual parameters
+      await initMsal(cid, auth, ruri);
       const token = await acquireToken(['Mail.Send']); // delegated scope
       console.log('[MSAL] Token acquired.');
       try {
@@ -404,6 +423,8 @@ const submit = async () => {
         saveToSentItems: true,
       };
 
+      console.log('[MSAL] 📧 Email will be sent to recipients:', recipients);
+      console.log('[MSAL] Email subject:', subject);
       console.log('[MSAL] About to POST /me/sendMail; Authorization header present:', !!token);
       const res = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
         method: 'POST',
@@ -425,6 +446,10 @@ const submit = async () => {
 
     // 5️⃣ Fallback: SharePoint no-reply (if MSAL failed)
     if (!sent) {
+      // ⛔ Fallback disabled - MSAL configuration is required
+      throw new Error('MSAL authentication failed. Please configure Client ID and Authority in the web part settings.');
+      
+      /* ORIGINAL FALLBACK CODE (commented out):
       console.warn('[Fallback] Using SharePoint no-reply email path...');
       await (sp as unknown as SPFI & { utility: any }).utility.sendEmail({
         To: recipients,
@@ -432,10 +457,10 @@ const submit = async () => {
         Body: body,
         AdditionalHeaders: {
           'content-type': 'text/html',
-          // 'Reply-To' removed - replies will be handled by external automation
         },
       });
       console.log('[Fallback] SharePoint sendEmail executed.');
+      */
     }
 
     // 6️⃣ User feedback
