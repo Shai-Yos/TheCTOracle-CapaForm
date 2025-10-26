@@ -282,15 +282,32 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     return [];
   };
 
-  const buildHtmlBody = (currentUser: any) => {
-    const val = (v?: string) => (v && v.trim() ? v.trim() : '—');
+  /** Escapes HTML for safe insertion in <pre> block */
+  const escapeHtml = (s: string) =>
+    (s || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
 
-    const rows: [string, string][] = [
-      ['Requestor name', `${currentUser.Title} (${currentUser.Email})`],
-      ['Short Description', val(form.shortDescription)],
-      ['Requestor function', val(form.requestorFunction)],
-      ['Impacted function', val(form.impactedFunction)],
+  /** Build BOTH HTML (for email) and clean TEXT (for Planner) */
+  const buildBodies = (currentUser: any) => {
+    const NL = '\r\n';
+    const val = (v?: string) => (v && v.trim() ? v.trim() : '—');
+    const toHtmlMultiline = (v?: string) => val(v).replace(/\r?\n/g, '<br/>');
+    const toTextMultiline = (v?: string) => val(v).replace(/\r?\n/g, NL);
+
+    // rows: [label, htmlValue, textValue]
+    const rows: [string, string, string][] = [
+      ['Requestor name', `${currentUser.Title} (${currentUser.Email})`, `${currentUser.Title} (${currentUser.Email})`],
+      ['Short Description', val(form.shortDescription), val(form.shortDescription)],
+      ['Requestor function', val(form.requestorFunction), val(form.requestorFunction)],
+      ['Impacted function', val(form.impactedFunction), val(form.impactedFunction)],
       ['CAPA Source',
+        getSourceDetailsMeta(form.capaSource).visible
+          ? (getSourceDetailsMeta(form.capaSource).required
+              ? `Other – ${val(form.sourceDetails)}`
+              : `${form.capaSource}${form.sourceDetails?.trim() ? ` – ${val(form.sourceDetails)}` : ''}`)
+          : form.capaSource,
         getSourceDetailsMeta(form.capaSource).visible
           ? (getSourceDetailsMeta(form.capaSource).required
               ? `Other – ${val(form.sourceDetails)}`
@@ -300,180 +317,180 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       ['CAPA Trigger',
         getTriggerDetailsMeta(form.capaTrigger).visible
           ? `${form.capaTrigger} – ${val(form.triggerOther)}`
+          : form.capaTrigger,
+        getTriggerDetailsMeta(form.capaTrigger).visible
+          ? `${form.capaTrigger} – ${val(form.triggerOther)}`
           : form.capaTrigger
       ],
-      ['CAPA Request detailed description', val(form.detailedDescription).replace(/\n/g, '<br/>')],
-      ['Initial containment actions taken', val(form.initialContainment).replace(/\n/g, '<br/>')],
-      ['Initial corrections taken', val(form.initialCorrections).replace(/\n/g, '<br/>')],
-      ['Initial communications done', val(form.initialCommunications).replace(/\n/g, '<br/>')],
-      ['Is Product Affected?', form.isProductAffected || '—'],
-      ['Products impacted', form.isProductAffected === 'Yes' ? val(form.productsImpacted).replace(/\n/g, '<br/>') : '—'],
-      ['Initial Risk Assessment', val(form.initialRiskAssessment).replace(/\n/g, '<br/>')],
+      ['CAPA Request detailed description', toHtmlMultiline(form.detailedDescription), toTextMultiline(form.detailedDescription)],
+      ['Initial containment actions taken', toHtmlMultiline(form.initialContainment), toTextMultiline(form.initialContainment)],
+      ['Initial corrections taken', toHtmlMultiline(form.initialCorrections), toTextMultiline(form.initialCorrections)],
+      ['Initial communications done', toHtmlMultiline(form.initialCommunications), toTextMultiline(form.initialCommunications)],
+      ['Is Product Affected?', form.isProductAffected || '—', form.isProductAffected || '—'],
+      ['Products impacted',
+        form.isProductAffected === 'Yes' ? toHtmlMultiline(form.productsImpacted) : '—',
+        form.isProductAffected === 'Yes' ? toTextMultiline(form.productsImpacted) : '—'
+      ],
+      ['Initial Risk Assessment', toHtmlMultiline(form.initialRiskAssessment), toTextMultiline(form.initialRiskAssessment)],
     ];
 
+    // HTML table for email
     const rowsHtml = rows
-      .map(([k, v]) =>
-        `<tr><td style="padding:6px 10px;border:1px solid #eaeaea;"><b>${k}</b></td><td style="padding:6px 10px;border:1px solid #eaeaea;">${v}</td></tr>`
+      .map(([k, vHtml]) =>
+        `<tr>
+          <td style="padding:8px;background:#f3f2f1;font-weight:bold;width:180px;vertical-align:top">${k}</td>
+          <td style="padding:8px;border-bottom:1px solid #edebe9">${vHtml}</td>
+        </tr>`
       )
       .join('');
 
-    // Attachments are sent as inline Graph attachments; no attachment summary is included in this HTML.
-    return `
-      <div style="font-family:Segoe UI,Arial,sans-serif; max-width:800px;">
-        <h2 style="margin:0 0 20px 0; color:#0078d4; border-bottom:2px solid #0078d4; padding-bottom:10px;">
-          🔔 New CAPA Request
-        </h2>
-        <table cellspacing="0" cellpadding="0" style="border-collapse:collapse; width:100%; margin-bottom:20px;">
-          ${rowsHtml}
-        </table>
-        <!-- Attachments are sent as inline Graph attachments; no attachment summary included -->
-        <hr style="margin:20px 0; border:none; border-top:1px solid #eee;"/>
-      </div>
-    `;
+    const plannerText = [
+      '🔔 NEW CAPA REQUEST',
+      '',
+      ...rows.map(([k, _vHtml, vText]) => `${k}: ${vText}`)
+    ].join(NL);
+
+    const htmlBody =
+`<html>
+  <body style="font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;color:#333">
+    <h2 style="color:#0078d4">🔔 New CAPA Request</h2>
+    <table style="border-collapse:collapse;width:100%;max-width:700px">${rowsHtml}</table>
+    <hr style="margin:24px 0;border:none;border-top:1px solid #ddd"/>
+    <h3 style="margin:0 0 8px 0;color:#444">=== PLANNER TEXT ===</h3>
+    <pre style="white-space:pre-wrap;font-family:Consolas,Menlo,monospace;font-size:13px;border:1px solid #eee;padding:12px;background:#fafafa">${escapeHtml(plannerText)}</pre>
+  </body>
+</html>`;
+
+    return { htmlBody, plannerText };
   };
 
-const submit = async () => {
-  setTriedSubmit(true);
-  setSuccess(null);
-  setError(null);
-  
-  // ⛔ Check if email recipient is configured BEFORE anything else
-  console.log('[CAPA] Validating email recipient. toEmail prop:', toEmail);
-  const recipients = normalizeRecipients(toEmail);
-  console.log('[CAPA] Normalized recipients:', recipients);
-  
-  if (!recipients || recipients.length === 0) {
-    const errMsg = '❌ Email recipient not configured. Please configure the "To Email" field in the web part settings.';
-    console.error('[CAPA] Email validation failed:', errMsg);
-    setError(errMsg);
-    alert(errMsg); // Immediate user feedback
-    return; // Stop immediately
-  }
-  
-  // ⛔ Check form validation
-  if (!canSubmit) {
-    const errMsg = '❌ Please fill in all required fields before submitting.';
-    console.error('[CAPA] Form validation failed');
-    setError(errMsg);
-    alert(errMsg); // Immediate user feedback
-    return; // Stop immediately
-  }
+  const submit = async () => {
+    setTriedSubmit(true);
+    setSuccess(null);
+    setError(null);
 
-  setSubmitting(true);
+    // ⛔ Check if email recipient is configured BEFORE anything else
+    console.log('[CAPA] Validating email recipient. toEmail prop:', toEmail);
+    const recipients = normalizeRecipients(toEmail);
+    console.log('[CAPA] Normalized recipients:', recipients);
 
-    try {
-  // 1️⃣ Upload files (SharePoint upload disabled; attachments sent inline via Graph when possible)
-  await uploadFilesAndGetLinks();
-
-    // 2️⃣ Resolve current user (for email body display only; MSAL sends from authenticated user)
-    let currentUser: any = {
-      Title: form.requestorName?.trim() || 'User',
-      Email: 'user@domain.com', // Placeholder; actual email sent via MSAL delegated auth
-    };
-    try {
-      const u = await sp.web.currentUser();
-      if (u) currentUser = u;
-    } catch (e) {
-      console.warn('Could not resolve current user; using form data.', e);
+    if (!recipients || recipients.length === 0) {
+      const errMsg = '❌ Email recipient not configured. Please configure the "To Email" field in the web part settings.';
+      console.error('[CAPA] Email validation failed:', errMsg);
+      setError(errMsg);
+      alert(errMsg); // Immediate user feedback
+      return; // Stop immediately
     }
 
-    // 3️⃣ Prepare email content
-    const subject = `[New_CAPA_REQUEST] - Topic: ${form.shortDescription ?? ''}`;
-    const body = buildHtmlBody(currentUser);
+    // ⛔ Check form validation
+    if (!canSubmit) {
+      const errMsg = '❌ Please fill in all required fields before submitting.';
+      console.error('[CAPA] Form validation failed');
+      setError(errMsg);
+      alert(errMsg); // Immediate user feedback
+      return; // Stop immediately
+    }
 
-    // 4️⃣ Try MSAL delegated Mail.Send
-    let sent = false;
-    // Priority: Global window variables → Property pane settings
-    const cid = (window as any).__MSAL_CLIENT_ID || msalClientId;
-    const auth = (window as any).__MSAL_AUTHORITY || msalAuthority;
-    const ruri = (window as any).__MSAL_REDIRECT_URI || msalRedirectUri;
+    setSubmitting(true);
 
     try {
-      if (!cid || !auth || String(cid).includes('<YOUR') || String(auth).includes('<YOUR')) {
-        throw new Error('MSAL settings missing. Please configure Client ID and Authority.');
-      }
+      // 1️⃣ Upload files (SharePoint upload disabled; attachments sent inline via Graph when possible)
+      await uploadFilesAndGetLinks();
 
-      console.log('[MSAL] Initializing and acquiring token...');
-      console.log('[MSAL] Source:', (window as any).__MSAL_CLIENT_ID ? 'Global window variables' : 'Property pane');
-      
-      // ✅ Updated to use shared msalClient with individual parameters
-      await initMsal(cid, auth, ruri);
-      const token = await acquireToken(['Mail.Send']); // delegated scope
-      console.log('[MSAL] Token acquired.');
-      try {
-        const payload = JSON.parse(atob(token.split('.')[1]));
-        const scp: string = payload?.scp ?? '';
-        const scpArr = scp.split(' ').filter(Boolean);
-        console.log('[MSAL] token scp:', scpArr);
-        if (!scpArr.some(s => s.toLowerCase() === 'mail.send')) {
-          console.warn('[MSAL] token does NOT include Mail.Send (delegated)');
-        }
-      } catch (decodeErr) {
-        console.warn('[MSAL] Failed to decode token payload', decodeErr);
-      }
-
-      const attachmentsForGraph = await readFilesAsGraphAttachments(files);
-      const payload = {
-        message: {
-          subject,
-          body: { contentType: 'HTML', content: body },
-          toRecipients: recipients.map(r => ({ emailAddress: { address: r } })),
-          attachments: attachmentsForGraph.length > 0 ? attachmentsForGraph : undefined,
-        },
-        saveToSentItems: true,
+      // 2️⃣ Resolve current user (for email body display only; MSAL sends from authenticated user)
+      let currentUser: any = {
+        Title: form.requestorName?.trim() || 'User',
+        Email: 'user@domain.com', // Placeholder; actual email sent via MSAL delegated auth
       };
-
-      console.log('[MSAL] 📧 Email will be sent to recipients:', recipients);
-      console.log('[MSAL] Email subject:', subject);
-      console.log('[MSAL] About to POST /me/sendMail; Authorization header present:', !!token);
-      const res = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        console.error('[MSAL] Graph responded with error', { status: res.status, statusText: res.statusText, body: text });
-        throw new Error(`Graph sendMail failed: ${res.status} ${res.statusText} - ${text}`);
+      try {
+        const u = await sp.web.currentUser();
+        if (u) currentUser = u;
+      } catch (e) {
+        console.warn('Could not resolve current user; using form data.', e);
       }
 
-      console.log('[MSAL] Graph sendMail success ✅');
-      sent = true;
-    } catch (msalErr: any) {
-      console.error('[MSAL] sendMail failed:', msalErr?.message || msalErr);
+      // 3️⃣ Prepare email content (HTML + Planner text)
+      const subject = `[New_CAPA_REQUEST] - Topic: ${form.shortDescription ?? ''}`;
+      const { htmlBody /*, plannerText*/ } = buildBodies(currentUser);
+
+      // 4️⃣ Try MSAL delegated Mail.Send
+      let sent = false;
+      // Priority: Global window variables → Property pane settings
+      const cid = (window as any).__MSAL_CLIENT_ID || msalClientId;
+      const auth = (window as any).__MSAL_AUTHORITY || msalAuthority;
+      const ruri = (window as any).__MSAL_REDIRECT_URI || msalRedirectUri;
+
+      try {
+        if (!cid || !auth || String(cid).includes('<YOUR') || String(auth).includes('<YOUR')) {
+          throw new Error('MSAL settings missing. Please configure Client ID and Authority.');
+        }
+
+        console.log('[MSAL] Initializing and acquiring token...');
+        console.log('[MSAL] Source:', (window as any).__MSAL_CLIENT_ID ? 'Global window variables' : 'Property pane');
+
+        // ✅ Updated to use shared msalClient with individual parameters
+        await initMsal(cid, auth, ruri);
+        const token = await acquireToken(['Mail.Send']); // delegated scope
+        console.log('[MSAL] Token acquired.');
+        try {
+          const payload = JSON.parse(atob(token.split('.')[1]));
+          const scp: string = payload?.scp ?? '';
+          const scpArr = scp.split(' ').filter(Boolean);
+          console.log('[MSAL] token scp:', scpArr);
+          if (!scpArr.some(s => s.toLowerCase() === 'mail.send')) {
+            console.warn('[MSAL] token does NOT include Mail.Send (delegated)');
+          }
+        } catch (decodeErr) {
+          console.warn('[MSAL] Failed to decode token payload', decodeErr);
+        }
+
+        const attachmentsForGraph = await readFilesAsGraphAttachments(files);
+        const payload = {
+          message: {
+            subject,
+            body: { contentType: 'HTML', content: htmlBody },
+            toRecipients: recipients.map(r => ({ emailAddress: { address: r } })),
+            attachments: attachmentsForGraph.length > 0 ? attachmentsForGraph : undefined,
+          },
+          saveToSentItems: true,
+        };
+
+        console.log('[MSAL] 📧 Email will be sent to recipients:', recipients);
+        console.log('[MSAL] Email subject:', subject);
+        console.log('[MSAL] About to POST /me/sendMail; Authorization header present:', !!token);
+        const res = await fetch('https://graph.microsoft.com/v1.0/me/sendMail', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        if (!res.ok) {
+          const text = await res.text().catch(() => '');
+          console.error('[MSAL] Graph responded with error', { status: res.status, statusText: res.statusText, body: text });
+          throw new Error(`Graph sendMail failed: ${res.status} ${res.statusText} - ${text}`);
+        }
+
+        console.log('[MSAL] Graph sendMail success ✅');
+        sent = true;
+      } catch (msalErr: any) {
+        console.error('[MSAL] sendMail failed:', msalErr?.message || msalErr);
+      }
+
+      // 5️⃣ Fallback: SharePoint no-reply (if MSAL failed)
+      if (!sent) {
+        // ⛔ Fallback disabled - MSAL configuration is required
+        throw new Error('MSAL authentication failed. Please configure Client ID and Authority in the web part settings.');
+      }
+
+      // 6️⃣ User feedback
+      setSuccess('Please wait until getting confirmation email with your request ID.');
+      setShowSuccess(true);
+    } catch (e: any) {
+      console.error('Submit failed:', e);
+      setError(e?.message || 'Failed to submit CAPA.');
+      setSubmitting(false);
     }
-
-    // 5️⃣ Fallback: SharePoint no-reply (if MSAL failed)
-    if (!sent) {
-      // ⛔ Fallback disabled - MSAL configuration is required
-      throw new Error('MSAL authentication failed. Please configure Client ID and Authority in the web part settings.');
-      
-      /* ORIGINAL FALLBACK CODE (commented out):
-      console.warn('[Fallback] Using SharePoint no-reply email path...');
-      await (sp as unknown as SPFI & { utility: any }).utility.sendEmail({
-        To: recipients,
-        Subject: subject,
-        Body: body,
-        AdditionalHeaders: {
-          'content-type': 'text/html',
-        },
-      });
-      console.log('[Fallback] SharePoint sendEmail executed.');
-      */
-    }
-
-    // 6️⃣ User feedback
-    // User-facing message: do not expose which sending method was used.
-    setSuccess('Please wait until getting confirmation email with your request ID.');
-    setShowSuccess(true);
-  } catch (e: any) {
-    console.error('Submit failed:', e);
-    setError(e?.message || 'Failed to submit CAPA.');
-    setSubmitting(false);
-  }
-};
-
+  };
 
   if (showSuccess) {
     return (
@@ -505,7 +522,7 @@ const submit = async () => {
         {/* LEFT COLUMN */}
         <div className={styles.leftColumn}>
           <div className={styles.row}>
-            <label className={styles.label}>Short Description *</label>
+            <label className={styles.label}>Short Description <span style={{ color: '#ff4444' }}>*</span></label>
             <input
               className={inputClass('shortDescription', styles.input)}
               value={form.shortDescription}
@@ -518,7 +535,7 @@ const submit = async () => {
           </div>
 
           <div className={styles.row}>
-            <label className={styles.label}>Requestor name *</label>
+            <label className={styles.label}>Requestor name <span style={{ color: '#ff4444' }}>*</span></label>
             <input
               className={inputClass('requestorName', styles.input)}
               value={form.requestorName}
@@ -531,7 +548,7 @@ const submit = async () => {
           </div>
 
           <div className={styles.row}>
-            <label className={styles.label}>Requestor function *</label>
+            <label className={styles.label}>Requestor function <span style={{ color: '#ff4444' }}>*</span></label>
             <input
               className={inputClass('requestorFunction', styles.input)}
               value={form.requestorFunction}
@@ -555,7 +572,7 @@ const submit = async () => {
           </div>
 
           <div className={styles.row}>
-            <label className={styles.label}>CAPA Source *</label>
+            <label className={styles.label}>CAPA Source <span style={{ color: '#ff4444' }}>*</span></label>
             <select
               className={inputClass('capaSource', styles.select)}
               value={form.capaSource}
@@ -574,7 +591,7 @@ const submit = async () => {
             return meta.visible ? (
               <div className={styles.row}>
                 <label className={styles.label}>
-                  {meta.required ? 'Source details *' : 'Source details (optional)'}
+                  {meta.required ? <>Source details <span style={{ color: '#ff4444' }}>*</span></> : 'Source details (optional)'}
                 </label>
                 <input
                   className={inputClass('sourceDetails', styles.input)}
@@ -592,7 +609,7 @@ const submit = async () => {
           })()}
 
           <div className={styles.row}>
-            <label className={styles.label}>CAPA Trigger *</label>
+            <label className={styles.label}>CAPA Trigger <span style={{ color: '#ff4444' }}>*</span></label>
             <select
               className={inputClass('capaTrigger', styles.select)}
               value={form.capaTrigger}
@@ -611,7 +628,7 @@ const submit = async () => {
             return meta.visible ? (
               <div className={styles.row}>
                 <label className={styles.label}>
-                  {meta.required ? 'Trigger details *' : 'Trigger details (optional)'}
+                  {meta.required ? <>Trigger details <span style={{ color: '#ff4444' }}>*</span></> : 'Trigger details (optional)'}
                 </label>
                 <input
                   className={inputClass('triggerOther', styles.input)}
@@ -631,7 +648,7 @@ const submit = async () => {
           })()}
 
           <div className={styles.row}>
-            <label className={styles.label}>Is Product Affected? *</label>
+            <label className={styles.label}>Is Product Affected? <span style={{ color: '#ff4444' }}>*</span></label>
             <select
               className={inputClass('isProductAffected', styles.select)}
               value={form.isProductAffected}
@@ -655,7 +672,7 @@ const submit = async () => {
         {/* RIGHT COLUMN */}
         <div className={styles.rightColumn}>
           <div className={styles.row}>
-            <label className={styles.label}>CAPA Request detailed description *</label>
+            <label className={styles.label}>CAPA Request detailed description <span style={{ color: '#ff4444' }}>*</span></label>
             <textarea
               className={inputClass('detailedDescription', styles.textarea)}
               rows={6}
@@ -669,7 +686,7 @@ const submit = async () => {
           </div>
 
           <div className={styles.row}>
-            <label className={styles.label}>Initial containment actions taken *</label>
+            <label className={styles.label}>Initial containment actions taken <span style={{ color: '#ff4444' }}>*</span></label>
             <textarea
               className={inputClass('initialContainment', styles.textarea)}
               rows={4}
@@ -683,7 +700,7 @@ const submit = async () => {
           </div>
 
           <div className={styles.row}>
-            <label className={styles.label}>Initial corrections taken *</label>
+            <label className={styles.label}>Initial corrections taken <span style={{ color: '#ff4444' }}>*</span></label>
             <textarea
               className={inputClass('initialCorrections', styles.textarea)}
               rows={4}
@@ -697,7 +714,7 @@ const submit = async () => {
           </div>
 
           <div className={styles.row}>
-            <label className={styles.label}>Initial communications done *</label>
+            <label className={styles.label}>Initial communications done <span style={{ color: '#ff4444' }}>*</span></label>
             <textarea
               className={inputClass('initialCommunications', styles.textarea)}
               rows={4}
@@ -712,7 +729,7 @@ const submit = async () => {
 
           {form.isProductAffected === 'Yes' && (
             <div className={styles.row}>
-              <label className={styles.label}>Products impacted *</label>
+              <label className={styles.label}>Products impacted <span style={{ color: '#ff4444' }}>*</span></label>
               <textarea
                 className={inputClass('productsImpacted', styles.textarea)}
                 rows={3}
