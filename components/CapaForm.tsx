@@ -518,6 +518,10 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
 
   return (
     <div className={styles.root}>
+      <div className={styles.noteBox}>
+        <strong>Note:</strong> TrackWise serves as the official CAPA Intake record - this form is only meant to assist a team in addressing all the aspects of the CAPA Intake, not serve as a record - do NOT attach this to the TrackWise record.
+      </div>
+
       <div className={styles.formContainer}>
         {/* LEFT COLUMN */}
         <div className={styles.leftColumn}>
@@ -759,9 +763,11 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         </div>
       </div>
 
+
+
       <div className={styles.actions}>
         <button className={`${styles.btn} ${styles.primary}`} onClick={submit} disabled={submitting}>
-          {submitting ? 'Submitting…' : 'Submit CAPA'}
+          {submitting ? 'Submitting…' : 'Submit CAPA Intake Form'}
         </button>
         <button
           className={`${styles.btn} ${styles.secondary}`}
