@@ -38,7 +38,7 @@ export default class CapaFormWebPart extends BaseClientSideWebPart<ICapaFormWebP
   public render(): void {
     const element: React.ReactElement<ICapaFormProps> = React.createElement(CapaForm, {
       sp: spInstance(),
-      toEmail: this.properties.toEmail || '', // ⛔ No default - user MUST configure
+      toEmail: this.properties.toEmail || 'ctami.capa@philips.com', // Default CAPA recipient
       aadTokenProviderFactory: this.context.aadTokenProviderFactory,
 
       // Pass your MSAL app settings to the React component

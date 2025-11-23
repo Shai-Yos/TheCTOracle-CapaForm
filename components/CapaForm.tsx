@@ -478,12 +478,12 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
 
       // 5️⃣ Fallback: SharePoint no-reply (if MSAL failed)
       if (!sent) {
-        // ⛔ Fallback disabled - MSAL configuration is required
-        throw new Error('MSAL authentication failed. Please configure Client ID and Authority in the web part settings.');
+        // ⛔ Fallback disabled - MSAL is required
+        throw new Error('Failed to send email. Please check your network connection and try again.');
       }
 
       // 6️⃣ User feedback
-      setSuccess('Please wait until getting confirmation email with your request ID.');
+      setSuccess('Please wait until you receive a confirmation email with your request ID.');
       setShowSuccess(true);
     } catch (e: any) {
       console.error('Submit failed:', e);
