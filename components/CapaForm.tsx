@@ -7,7 +7,7 @@ import { ICapaFormProps } from './ICapaFormProps';
 import '@pnp/sp/webs';
 import '@pnp/sp/site-users/web';  // sp.web.currentUser()
 
-import { initMsal, acquireToken } from '../../../Shared/msalClient';
+import { initMsal, getToken } from '../../../Shared/msalClient';
 // import { sendMailWithBearerToken } from '../services/graphMail'; // <-- keep this import
 
 type YesNoEmpty = '' | 'Yes' | 'No';
@@ -160,9 +160,14 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
   // trackId state removed per request
   const [touched, setTouched] = useState<{ [K in keyof FormState]?: boolean }>({});
   const [triedSubmit, setTriedSubmit] = useState(false);
+  const [draftRestored, setDraftRestored] = useState(false);
 
   // Max size for inline Graph message fileAttachment (~3 MB). Larger files require an upload session.
   const MAX_INLINE_ATTACHMENT = 3 * 1024 * 1024; // 3 MiB
+
+  // Draft management constants
+  const DRAFT_STORAGE_KEY = 'capaForm_draft';
+  const DRAFT_TIMESTAMP_KEY = 'capaForm_draft_timestamp';
 
   // Convert browser FileList into Graph fileAttachment objects ({'@odata.type','#microsoft.graph.fileAttachment', name, contentBytes})
   const readFilesAsGraphAttachments = async (filesList: FileList | null) => {
@@ -233,6 +238,76 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     `${base} ${showError(k) ? styles.invalid : ''}`;
   const canSubmit = useMemo(() => Object.values(invalid).every(v => !v), [invalid]);
 
+  /** Save draft to sessionStorage */
+  const saveDraft = () => {
+    try {
+      const draft = {
+        form,
+        touched,
+        timestamp: Date.now()
+      };
+      sessionStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draft));
+      sessionStorage.setItem(DRAFT_TIMESTAMP_KEY, Date.now().toString());
+      console.log('💾 [CapaForm] Draft saved to sessionStorage');
+    } catch (err) {
+      console.error('❌ [CapaForm] Failed to save draft:', err);
+    }
+  };
+
+  /** Restore draft from sessionStorage */
+  const restoreDraft = () => {
+    try {
+      const draftStr = sessionStorage.getItem(DRAFT_STORAGE_KEY);
+      const timestampStr = sessionStorage.getItem(DRAFT_TIMESTAMP_KEY);
+      
+      if (!draftStr || !timestampStr) {
+        console.log('ℹ️ [CapaForm] No draft found in sessionStorage');
+        return false;
+      }
+
+      // Check if draft is less than 1 hour old
+      const timestamp = parseInt(timestampStr, 10);
+      const age = Date.now() - timestamp;
+      const MAX_DRAFT_AGE = 60 * 60 * 1000; // 1 hour
+
+      if (age > MAX_DRAFT_AGE) {
+        console.log('⏰ [CapaForm] Draft expired, clearing...');
+        clearDraft();
+        return false;
+      }
+
+      const draft = JSON.parse(draftStr);
+      setForm(draft.form);
+      setTouched(draft.touched || {});
+      setDraftRestored(true);
+      console.log('✅ [CapaForm] Draft restored from sessionStorage');
+      console.log('   Draft age:', Math.round(age / 1000), 'seconds');
+      
+      // Clear draft after successful restore
+      clearDraft();
+      
+      // Hide the draft restored message after 5 seconds
+      setTimeout(() => setDraftRestored(false), 5000);
+      
+      return true;
+    } catch (err) {
+      console.error('❌ [CapaForm] Failed to restore draft:', err);
+      clearDraft();
+      return false;
+    }
+  };
+
+  /** Clear draft from sessionStorage */
+  const clearDraft = () => {
+    try {
+      sessionStorage.removeItem(DRAFT_STORAGE_KEY);
+      sessionStorage.removeItem(DRAFT_TIMESTAMP_KEY);
+      console.log('🗑️ [CapaForm] Draft cleared from sessionStorage');
+    } catch (err) {
+      console.error('❌ [CapaForm] Failed to clear draft:', err);
+    }
+  };
+
   /** Prefill requestor + init MSAL */
   useEffect(() => {
     (async () => {
@@ -243,6 +318,12 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         }
       } catch { /* ignore */ }
     })();
+
+    // Try to restore draft from sessionStorage (after redirect)
+    const draftRestored = restoreDraft();
+    if (draftRestored) {
+      console.log('✅ [CapaForm] Draft successfully restored after authentication redirect');
+    }
 
     // Priority: Global window variables → Property pane settings
     const cid = (window as any).__MSAL_CLIENT_ID || msalClientId;
@@ -259,6 +340,14 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       });
     }
 
+    // Listen for MSAL draft save event (triggered before redirect)
+    const handleSaveDraft = (event: CustomEvent) => {
+      console.log('🔔 [CapaForm] Received MSAL draft save event:', event.detail);
+      saveDraft();
+    };
+
+    window.addEventListener('msal-save-draft-before-redirect', handleSaveDraft as EventListener);
+
     // Optional diagnostic: show SPO token scopes (does NOT send any email)
     (async () => {
       try {
@@ -269,6 +358,11 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         console.log("SPO enterprise app token scopes (for info only):", scopes.split(" "));
       } catch { /* ignore */ }
     })();
+
+    // Cleanup event listener on unmount
+    return () => {
+      window.removeEventListener('msal-save-draft-before-redirect', handleSaveDraft as EventListener);
+    };
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -430,7 +524,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
 
         // ✅ Updated to use shared msalClient with individual parameters
         await initMsal(cid, auth, ruri);
-        const token = await acquireToken(['Mail.Send']); // delegated scope
+        const token = await getToken(['Mail.Send'], cid, auth, ruri); // delegated scope
         console.log('[MSAL] Token acquired.');
         try {
           const payload = JSON.parse(atob(token.split('.')[1]));
@@ -474,12 +568,37 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         sent = true;
       } catch (msalErr: any) {
         console.error('[MSAL] sendMail failed:', msalErr?.message || msalErr);
+        
+        // Determine if this is a network issue or authentication/permission issue
+        const errMsg = msalErr?.message || '';
+        const isNetworkError = 
+          errMsg.toLowerCase().includes('network') ||
+          errMsg.toLowerCase().includes('fetch') ||
+          errMsg.toLowerCase().includes('connection') ||
+          errMsg.toLowerCase().includes('timeout') ||
+          msalErr?.name === 'NetworkError' ||
+          msalErr?.name === 'TypeError';
+        
+        if (isNetworkError) {
+          // Network-related error - show network message
+          throw new Error('Failed to send email. Please check your network connection and try again.');
+        } else {
+          // Authentication/permission error - guide user to submit feedback
+          // Log full error details to console for debugging
+          console.error('[MSAL] Authentication error details:', errMsg);
+          
+          const feedbackMsg = 
+            '⚠️ Authentication Error\n\n' +
+            'There was a problem with email authentication.\n' +
+            '📸 Please take a screenshot of this error and submit feedback to the team.';
+          throw new Error(feedbackMsg);
+        }
       }
 
       // 5️⃣ Fallback: SharePoint no-reply (if MSAL failed)
       if (!sent) {
-        // ⛔ Fallback disabled - MSAL is required
-        throw new Error('Failed to send email. Please check your network connection and try again.');
+        // This should never be reached due to error throwing above, but kept as safety
+        throw new Error('Failed to send email. Please contact support.');
       }
 
       // 6️⃣ User feedback
@@ -518,6 +637,12 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
 
   return (
     <div className={styles.root}>
+      {draftRestored && (
+        <div className={styles.noteBox} style={{ backgroundColor: '#d4edda', borderColor: '#c3e6cb', color: '#155724', marginBottom: '16px' }}>
+          <strong>✅ Draft Restored:</strong> Your form data has been restored after authentication.
+        </div>
+      )}
+      
       <div className={styles.noteBox}>
         <strong>Note:</strong> TrackWise serves as the official CAPA Intake record - this form is only meant to assist a team in addressing all the aspects of the CAPA Intake, not serve as a record - do NOT attach this to the TrackWise record.
       </div>
@@ -796,13 +921,19 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
             setError(null);
             setTouched({});
             setTriedSubmit(false);
+            setDraftRestored(false);
+            clearDraft(); // Clear any saved draft
           }}
         >
           Reset
         </button>
       </div>
 
-      {error && <div className={`${styles.msg} ${styles.err}`}>{error}</div>}
+      {error && (
+        <div className={`${styles.msg} ${styles.err}`} style={{ whiteSpace: 'pre-line' }}>
+          {error}
+        </div>
+      )}
     </div>
   );
 };
