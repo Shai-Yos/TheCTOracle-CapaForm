@@ -891,7 +891,12 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
 
 
       <div className={styles.actions}>
-        <button className={`${styles.btn} ${styles.primary}`} onClick={submit} disabled={submitting}>
+        <button 
+          className={`${styles.btn} ${styles.primary}`} 
+          onClick={submit} 
+          disabled={submitting || !canSubmit}
+          title={!canSubmit ? 'Please fill in all required fields before submitting'}
+        >
           {submitting ? 'Submitting…' : 'Submit CAPA Intake Form'}
         </button>
         <button
