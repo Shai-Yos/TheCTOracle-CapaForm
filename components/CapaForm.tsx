@@ -161,6 +161,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
   const [touched, setTouched] = useState<{ [K in keyof FormState]?: boolean }>({});
   const [triedSubmit, setTriedSubmit] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
+  const [showManualEmailWarning, setShowManualEmailWarning] = useState(false);
 
   // Max size for inline Graph message fileAttachment (~3 MB). Larger files require an upload session.
   const MAX_INLINE_ATTACHMENT = 3 * 1024 * 1024; // 3 MiB
@@ -458,6 +459,269 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     return { htmlBody, plannerText };
   };
 
+  /** Generate mailto link with pre-filled content for manual email fallback */
+  const generateManualEmailFallback = (currentUser: any) => {
+    const recipients = normalizeRecipients(toEmail);
+    const toAddress = recipients.join(';'); // Multiple recipients separated by semicolon
+    
+    const subject = `[New_CAPA_REQUEST] - Topic: ${form.shortDescription ?? ''}`;
+    
+    // Build plain text email body
+    const NL = '\r\n';
+    const val = (v?: string) => (v && v.trim() ? v.trim() : '—');
+    
+    const emailBodyLines = [
+      '🔔 NEW CAPA REQUEST',
+      '',
+      `Requestor name: ${currentUser.Title} (${currentUser.Email})`,
+      `Short Description: ${val(form.shortDescription)}`,
+      `Requestor function: ${val(form.requestorFunction)}`,
+      `Impacted function: ${val(form.impactedFunction)}`,
+      '',
+      `CAPA Source: ${
+        getSourceDetailsMeta(form.capaSource).visible
+          ? (getSourceDetailsMeta(form.capaSource).required
+              ? `Other – ${val(form.sourceDetails)}`
+              : `${form.capaSource}${form.sourceDetails?.trim() ? ` – ${val(form.sourceDetails)}` : ''}`)
+          : form.capaSource
+      }`,
+      '',
+      `CAPA Trigger: ${
+        getTriggerDetailsMeta(form.capaTrigger).visible
+          ? `${form.capaTrigger} – ${val(form.triggerOther)}`
+          : form.capaTrigger
+      }`,
+      '',
+      `CAPA Request detailed description: ${val(form.detailedDescription)}`,
+      '',
+      `Initial containment actions taken: ${val(form.initialContainment)}`,
+      '',
+      `Initial corrections taken: ${val(form.initialCorrections)}`,
+      '',
+      `Initial communications done: ${val(form.initialCommunications)}`,
+      '',
+      `Is Product Affected? ${form.isProductAffected || '—'}`,
+      `Products impacted: ${form.isProductAffected === 'Yes' ? val(form.productsImpacted) : '—'}`,
+      '',
+      `Initial Risk Assessment: ${val(form.initialRiskAssessment)}`,
+    ];
+
+    if (files && files.length > 0) {
+      emailBodyLines.push('');
+      emailBodyLines.push('⚠️ ATTACHMENTS: Please manually attach the following files to this email:');
+      Array.from(files).forEach((f, i) => {
+        emailBodyLines.push(`${i + 1}. ${f.name}`);
+      });
+    }
+
+    emailBodyLines.push('');
+    emailBodyLines.push('=== PLANNER TEXT ===');
+    emailBodyLines.push('🔔 NEW CAPA REQUEST');
+    emailBodyLines.push('');
+    emailBodyLines.push(`Requestor name: ${currentUser.Title} (${currentUser.Email})`);
+    emailBodyLines.push(`Short Description: ${val(form.shortDescription)}`);
+    emailBodyLines.push(`Requestor function: ${val(form.requestorFunction)}`);
+    emailBodyLines.push(`Impacted function: ${val(form.impactedFunction)}`);
+    emailBodyLines.push(`CAPA Source: ${
+      getSourceDetailsMeta(form.capaSource).visible
+        ? (getSourceDetailsMeta(form.capaSource).required
+            ? `Other – ${val(form.sourceDetails)}`
+            : `${form.capaSource}${form.sourceDetails?.trim() ? ` – ${val(form.sourceDetails)}` : ''}`)
+        : form.capaSource
+    }`);
+    emailBodyLines.push(`CAPA Trigger: ${
+      getTriggerDetailsMeta(form.capaTrigger).visible
+        ? `${form.capaTrigger} – ${val(form.triggerOther)}`
+        : form.capaTrigger
+    }`);
+    emailBodyLines.push(`CAPA Request detailed description: ${val(form.detailedDescription)}`);
+    emailBodyLines.push(`Initial containment actions taken: ${val(form.initialContainment)}`);
+    emailBodyLines.push(`Initial corrections taken: ${val(form.initialCorrections)}`);
+    emailBodyLines.push(`Initial communications done: ${val(form.initialCommunications)}`);
+    emailBodyLines.push(`Is Product Affected? ${form.isProductAffected || '—'}`);
+    emailBodyLines.push(`Products impacted: ${form.isProductAffected === 'Yes' ? val(form.productsImpacted) : '—'}`);
+    emailBodyLines.push(`Initial Risk Assessment: ${val(form.initialRiskAssessment)}`);
+
+    const emailBody = emailBodyLines.join(NL);
+
+    // Encode for mailto URL
+    const encodedSubject = encodeURIComponent(subject);
+    const encodedBody = encodeURIComponent(emailBody);
+    
+    // mailto link format: mailto:recipient?subject=...&body=...
+    const mailtoLink = `mailto:${toAddress}?subject=${encodedSubject}&body=${encodedBody}`;
+    
+    return mailtoLink;
+  };
+
+  /** Download form data as text file for offline saving */
+  const downloadFormDataAsFile = async () => {
+    try {
+      // Get current user
+      let currentUser: any = {
+        Title: form.requestorName?.trim() || 'User',
+        Email: '',
+      };
+      try {
+        const u = await sp.web.currentUser();
+        if (u) currentUser = u;
+      } catch (e) {
+        console.warn('Could not resolve current user; using form data.', e);
+      }
+
+      const recipients = normalizeRecipients(toEmail);
+      const NL = '\r\n';
+      const val = (v?: string) => (v && v.trim() ? v.trim() : '—');
+      const subject = `[New_CAPA_REQUEST] - Topic: ${form.shortDescription || '[Short Description]'}`;
+
+      const fileContent = [
+        '═══════════════════════════════════════════════════════════',
+        '                    CAPA REQUEST - DRAFT',
+        '═══════════════════════════════════════════════════════════',
+        '',
+        `Saved: ${new Date().toLocaleString()}`,
+        `Email Recipients: ${recipients.join('; ') || 'Not configured'}`,
+        '',
+        '───────────────────────────────────────────────────────────',
+        'INSTRUCTIONS - Choose ONE of the following options:',
+        '───────────────────────────────────────────────────────────',
+        '',
+        'OPTION 1:',
+        '  1. Copy the FORM CONTENT section below',
+        '  2. Paste it into the email body',
+        '  3. Copy and paste the SUBJECT LINE shown below',
+        '  4. Send to: ' + (recipients.join('; ') || '[recipients not configured]'),
+        '',
+        'OPTION 2:',
+        '  1. Attach this entire .txt file to a new email',
+        '  2. Copy and paste the SUBJECT LINE shown below',
+        '  3. Send to: ' + (recipients.join('; ') || '[recipients not configured]'),
+        '',
+        '⚠️⚠️⚠️ CRITICAL - DO NOT MODIFY THE SUBJECT LINE ⚠️⚠️⚠️',
+        '',
+        '   The subject line MUST remain EXACTLY as shown below.',
+        '   It triggers an automated workflow. Changing it will',
+        '   cause your CAPA request to fail processing.',
+        '',
+        '   REQUIRED SUBJECT LINE (copy exactly):',
+        '   ─────────────────────────────────────────────────────',
+        `    ${subject.padEnd(51)}                                  `,
+        '   ─────────────────────────────────────────────────────',
+        '',
+        '═══════════════════════════════════════════════════════════',
+        '                    FORM CONTENT',
+        '═══════════════════════════════════════════════════════════',
+        '',
+        `Requestor name: ${currentUser.Title} (${currentUser.Email})`,
+        '',
+        `Short Description: ${val(form.shortDescription)}`,
+        '',
+        `Requestor function: ${val(form.requestorFunction)}`,
+        '',
+        `Impacted function: ${val(form.impactedFunction)}`,
+        '',
+        `CAPA Source: ${
+          getSourceDetailsMeta(form.capaSource).visible
+            ? (getSourceDetailsMeta(form.capaSource).required
+                ? `Other – ${val(form.sourceDetails)}`
+                : `${form.capaSource}${form.sourceDetails?.trim() ? ` – ${val(form.sourceDetails)}` : ''}`)
+            : form.capaSource
+        }`,
+        '',
+        `CAPA Trigger: ${
+          getTriggerDetailsMeta(form.capaTrigger).visible
+            ? `${form.capaTrigger} – ${val(form.triggerOther)}`
+            : form.capaTrigger
+        }`,
+        '',
+        `CAPA Request detailed description: ${val(form.detailedDescription)}`,
+        '',
+        `Initial containment actions taken: ${val(form.initialContainment)}`,
+        '',
+        `Initial corrections taken: ${val(form.initialCorrections)}`,
+        '',
+        `Initial communications done: ${val(form.initialCommunications)}`,
+        '',
+        `Is Product Affected? ${form.isProductAffected || '—'}`,
+        `Products impacted: ${form.isProductAffected === 'Yes' ? val(form.productsImpacted) : '—'}`,
+        '',
+        `Initial Risk Assessment: ${val(form.initialRiskAssessment)}`,
+      ];
+
+      if (files && files.length > 0) {
+        fileContent.push('');
+        fileContent.push('───────────────────────────────────────────────────────────');
+        fileContent.push('ATTACHMENTS (manually attach these files to your email):');
+        fileContent.push('───────────────────────────────────────────────────────────');
+        Array.from(files).forEach((f, i) => {
+          fileContent.push(`${i + 1}. ${f.name} (${(f.size / 1024).toFixed(1)} KB)`);
+        });
+      }
+
+      fileContent.push('');
+
+      const blob = new Blob([fileContent.join(NL)], { type: 'text/plain' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      // Format timestamp as dd-mm-yy-hh-mm
+      const now = new Date();
+      const dd = String(now.getDate()).padStart(2, '0');
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const yy = String(now.getFullYear()).substring(2);
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+      const timestamp = `${dd}-${mm}-${yy}-${hh}-${min}`;
+      a.download = `CAPA_Intake_draft_${timestamp}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      console.log('✅ [CapaForm] Draft saved as file');
+      alert('✅ Draft saved! You can submit this later.');
+    } catch (err) {
+      console.error('❌ [CapaForm] Failed to download draft:', err);
+      alert('Failed to save draft file. Please try again.');
+    }
+  };
+
+  /** Open manual email fallback */
+  const openManualEmailFallback = async () => {
+    try {
+      // Get current user for email body
+      let currentUser: any = {
+        Title: form.requestorName?.trim() || 'User',
+        Email: '',
+      };
+      try {
+        const u = await sp.web.currentUser();
+        if (u) currentUser = u;
+      } catch (e) {
+        console.warn('Could not resolve current user; using form data.', e);
+      }
+
+      const mailtoLink = generateManualEmailFallback(currentUser);
+      
+      // Open user's email client with pre-filled content
+      window.location.href = mailtoLink;
+      
+      console.log('✅ [CapaForm] Manual email fallback opened');
+      
+      // Clear the error and show yellow warning screen
+      setError(null);
+      setSuccess(
+        'Your email client has been opened with pre-filled CAPA request content.\n\n' +
+        '📧 Please review the email, attach any files if needed, and click Send.\n\n' +
+        '⏳ Once sent, please wait until you receive a confirmation email with your request ID.'
+      );
+      setShowManualEmailWarning(true);
+    } catch (err) {
+      console.error('❌ [CapaForm] Failed to open manual email fallback:', err);
+      setError('Failed to open email client. Please contact your administrator.');
+    }
+  };
+
   const submit = async () => {
     setTriedSubmit(true);
     setSuccess(null);
@@ -494,7 +758,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       // 2️⃣ Resolve current user (for email body display only; MSAL sends from authenticated user)
       let currentUser: any = {
         Title: form.requestorName?.trim() || 'User',
-        Email: 'user@domain.com', // Placeholder; actual email sent via MSAL delegated auth
+        Email: '', // Will be populated from sp.web.currentUser() below
       };
       try {
         const u = await sp.web.currentUser();
@@ -611,16 +875,70 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     }
   };
 
+  if (showManualEmailWarning) {
+    return (
+      <div className={styles.successView} style={{ backgroundColor: '#fff3cd', borderColor: '#ffc107' }}>
+        <div className={styles.successIcon} aria-hidden style={{ fontSize: '4rem' }}>⚠️</div>
+        <h2 className={styles.successTitle} style={{ color: '#856404' }}>Email Client Opened</h2>
+        <p className={styles.successText} style={{ color: '#856404', whiteSpace: 'pre-line' }}>{success || 'Please check your email client to complete sending.'}</p>
+        <button
+          className={`${styles.btn} ${styles.primary}`}
+          onClick={() => {
+            setShowManualEmailWarning(false);
+            setSuccess(null);
+          }}
+          style={{ marginTop: '16px' }}
+        >
+          Return to Form
+        </button>
+      </div>
+    );
+  }
+
   if (showSuccess) {
     return (
       <div className={styles.successView}>
         <div className={styles.successIcon} aria-hidden>✅</div>
-        <h2 className={styles.successTitle}>CAPA submitted successfully</h2>
+        <h2 className={styles.successTitle}>CAPA Intake Form submitted successfully</h2>
         {/* Track number removed per request */}
         <p className={styles.successText}>{success || 'Your CAPA request was sent successfully.'}</p>
         <p className={styles.successText} style={{ marginTop: '16px', fontSize: '0.9rem', opacity: 0.8 }}>
-          To submit another CAPA, please refresh the page or navigate back to this form.
+          To submit another CAPA, click the button below or refresh the page.
         </p>
+        <button
+          className={`${styles.btn} ${styles.primary}`}
+          onClick={() => {
+            setShowSuccess(false);
+            setSuccess(null);
+            setSubmitting(false);
+            // Reset form to initial state (preserve requestor name since it's auto-filled and read-only)
+            setForm(prev => ({
+              shortDescription: '',
+              requestorName: prev.requestorName, // Keep the auto-filled requestor name
+              requestorFunction: '',
+              impactedFunction: '',
+              capaSource: '',
+              sourceDetails: '',
+              capaTrigger: '',
+              triggerOther: '',
+              detailedDescription: '',
+              initialContainment: '',
+              initialCorrections: '',
+              initialCommunications: '',
+              isProductAffected: '',
+              productsImpacted: '',
+              initialRiskAssessment: '',
+            }));
+            setFiles(null);
+            setTouched({});
+            setTriedSubmit(false);
+            setDraftRestored(false);
+            clearDraft();
+          }}
+          style={{ marginTop: '16px' }}
+        >
+          Return to Form
+        </button>
       </div>
     );
   }
@@ -634,6 +952,9 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       </div>
     );
   }
+
+  // Check if email is configured
+  const isEmailConfigured = normalizeRecipients(toEmail).length > 0;
 
   return (
     <div className={styles.root}>
@@ -664,7 +985,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
           </div>
 
           <div className={styles.row}>
-            <label className={styles.label}>Requestor name <span style={{ color: '#ff4444' }}>*</span></label>
+            <label className={styles.label}>Requestor name</label>
             <input
               className={inputClass('requestorName', styles.input)}
               value={form.requestorName}
@@ -672,6 +993,9 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
               onBlur={onBlur('requestorName')}
               placeholder="Your name"
               required
+              readOnly
+              disabled
+              style={{ backgroundColor: '#f3f2f1', cursor: 'not-allowed' }}
             />
             {showError('requestorName') && <span className={styles.error}>Requestor name is required</span>}
           </div>
@@ -895,18 +1219,28 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
           className={`${styles.btn} ${styles.primary}`} 
           onClick={submit} 
           disabled={submitting || !canSubmit}
-          title={!canSubmit ? 'Please fill in all required fields before submitting'}
+          title={!canSubmit ? 'Please fill in all required fields before submitting' : 'Submit CAPA Intake Form'}
         >
-          {submitting ? 'Submitting…' : 'Submit CAPA Intake Form'}
+          {submitting ? '📤 Submitting…' : '📤 Submit CAPA Intake Form'}
+        </button>
+        <button
+          className={`${styles.btn} ${styles.secondary}`}
+          type="button"
+          disabled={submitting || !canSubmit}
+          onClick={downloadFormDataAsFile}
+          title="Save form data as a text file"
+        >
+          💾 Save Draft 
         </button>
         <button
           className={`${styles.btn} ${styles.secondary}`}
           type="button"
           disabled={submitting}
           onClick={() => {
-            setForm({
+            // Reset form (preserve requestor name since it's auto-filled and read-only)
+            setForm(prev => ({
               shortDescription: '',
-              requestorName: '',
+              requestorName: prev.requestorName, // Keep the auto-filled requestor name
               requestorFunction: '',
               impactedFunction: '',
               capaSource: '',
@@ -920,7 +1254,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
               isProductAffected: '',
               productsImpacted: '',
               initialRiskAssessment: '',
-            });
+            }));
             setFiles(null);
             setSuccess(null);
             setError(null);
@@ -937,6 +1271,28 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       {error && (
         <div className={`${styles.msg} ${styles.err}`} style={{ whiteSpace: 'pre-line' }}>
           {error}
+          
+          {/* Manual email fallback button - only show if recipients are configured */}
+          {isEmailConfigured && (
+            <div style={{ marginTop: '16px' }}>
+              <p style={{ fontSize: '0.9rem', marginBottom: '12px', fontWeight: 500 }}>
+                💡 Don't lose your data! You can submit this CAPA manually.<br />
+                <strong>⚠️ Important: Do not change the email subject line.</strong>
+              </p>
+              <button
+                className={`${styles.btn} ${styles.secondary}`}
+                onClick={openManualEmailFallback}
+                type="button"
+              >
+                📧 Open Email Client to Send Manually
+              </button>
+              {files && files.length > 0 && (
+                <p style={{ fontSize: '0.85rem', marginTop: '8px', opacity: 0.8 }}>
+                  <strong>Note:</strong> You will need to manually attach your files.
+                </p>
+              )}
+            </div>
+          )}
         </div>
       )}
     </div>

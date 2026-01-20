@@ -8,9 +8,6 @@ import { setupSP, sp as spInstance } from '../../Shared/setupSP';
 
 export interface ICapaFormWebPartProps {
   toEmail: string;
-  msalClientId?: string;
-  msalAuthority?: string;     // e.g. https://login.microsoftonline.com/<tenantId>
-  msalRedirectUri?: string;   // the exact page hosting the web part
 }
 
 export default class CapaFormWebPart extends BaseClientSideWebPart<ICapaFormWebPartProps> {
@@ -41,10 +38,10 @@ export default class CapaFormWebPart extends BaseClientSideWebPart<ICapaFormWebP
       toEmail: this.properties.toEmail || 'ctami.capa@philips.com', // Default CAPA recipient
       aadTokenProviderFactory: this.context.aadTokenProviderFactory,
 
-      // Pass your MSAL app settings to the React component
-      msalClientId: this.properties.msalClientId,
-      msalAuthority: this.properties.msalAuthority,
-      msalRedirectUri: this.properties.msalRedirectUri
+      // Pass MSAL settings from global window variables (set in _setGlobalMsalConfig)
+      msalClientId: (window as any).__MSAL_CLIENT_ID,
+      msalAuthority: (window as any).__MSAL_AUTHORITY,
+      msalRedirectUri: (window as any).__MSAL_REDIRECT_URI
     });
 
     ReactDom.render(element, this.domElement);
@@ -65,23 +62,12 @@ export default class CapaFormWebPart extends BaseClientSideWebPart<ICapaFormWebP
           header: { description: 'CapaForm settings' },
           groups: [
             {
-              groupName: 'Delivery',
+              groupName: 'Email Configuration',
               groupFields: [
                 PropertyPaneTextField('toEmail', {
                   label: 'Recipient email',
-                  placeholder: 'capa-functional@contoso.com'
-                }),
-                PropertyPaneTextField('msalClientId', {
-                  label: 'MSAL Client ID (App ID)',
-                  placeholder: 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
-                }),
-                PropertyPaneTextField('msalAuthority', {
-                  label: 'MSAL Authority',
-                  placeholder: 'https://login.microsoftonline.com/<tenant-id>'
-                }),
-                PropertyPaneTextField('msalRedirectUri', {
-                  label: 'MSAL Redirect URI',
-                  placeholder: 'https://<tenant>.sharepoint.com/sites/<site>/SitePages/<page>.aspx'
+                  placeholder: 'capa-functional@philips.com',
+                  description: 'Email address to receive CAPA submissions (defaults to ctami.capa@philips.com)'
                 })
               ]
             }
