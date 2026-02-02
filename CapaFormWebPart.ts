@@ -35,7 +35,7 @@ export default class CapaFormWebPart extends BaseClientSideWebPart<ICapaFormWebP
   public render(): void {
     const element: React.ReactElement<ICapaFormProps> = React.createElement(CapaForm, {
       sp: spInstance(),
-      toEmail: this.properties.toEmail || 'ctami.capa@philips.com', // Default CAPA recipient
+      toEmail: this.properties.toEmail || 'CTAMI-Automations@philips.com', // Default CAPA recipient
       aadTokenProviderFactory: this.context.aadTokenProviderFactory,
 
       // Pass MSAL settings from global window variables (set in _setGlobalMsalConfig)
@@ -67,7 +67,7 @@ export default class CapaFormWebPart extends BaseClientSideWebPart<ICapaFormWebP
                 PropertyPaneTextField('toEmail', {
                   label: 'Recipient email',
                   placeholder: 'capa-functional@philips.com',
-                  description: 'Email address to receive CAPA submissions (defaults to ctami.capa@philips.com)'
+                  description: 'Email address to receive CAPA submissions (defaults to CTAMI-Automations@philips.com)'
                 })
               ]
             }

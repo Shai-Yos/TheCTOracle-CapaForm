@@ -152,7 +152,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     initialRiskAssessment: '',
   });
 
-  const [files, setFiles] = useState<FileList | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState<string | null>(null);
   const [showSuccess, setShowSuccess] = useState(false);
@@ -161,25 +161,21 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
   const [touched, setTouched] = useState<{ [K in keyof FormState]?: boolean }>({});
   const [triedSubmit, setTriedSubmit] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
-  const [showManualEmailWarning, setShowManualEmailWarning] = useState(false);
-
-  // Max size for inline Graph message fileAttachment (~3 MB). Larger files require an upload session.
-  const MAX_INLINE_ATTACHMENT = 3 * 1024 * 1024; // 3 MiB
 
   // Draft management constants
   const DRAFT_STORAGE_KEY = 'capaForm_draft';
   const DRAFT_TIMESTAMP_KEY = 'capaForm_draft_timestamp';
 
   // Convert browser FileList into Graph fileAttachment objects ({'@odata.type','#microsoft.graph.fileAttachment', name, contentBytes})
-  const readFilesAsGraphAttachments = async (filesList: FileList | null) => {
+  const readFilesAsGraphAttachments = async (filesList: File[]) => {
     const out: Array<any> = [];
-    if (!filesList || filesList.length === 0) return out;
+    
+    if (!filesList || filesList.length === 0) {
+      return out;
+    }
+    
     for (let i = 0; i < filesList.length; i++) {
-      const f = filesList.item(i)!;
-      if (f.size > MAX_INLINE_ATTACHMENT) {
-        console.warn(`Skipping attachment '${f.name}' (${f.size} bytes) - exceeds ${MAX_INLINE_ATTACHMENT} bytes inline limit`);
-        continue;
-      }
+      const f = filesList[i];
       const base64 = await new Promise<string>((resolve, reject) => {
         const fr = new FileReader();
         fr.onload = () => {
@@ -198,6 +194,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         contentBytes: base64,
       });
     }
+    
     return out;
   };
 
@@ -371,7 +368,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
   /** Uploads to a timestamped folder and returns file links */
   // SharePoint uploads have been disabled per request. Return empty attachments list.
   const uploadFilesAndGetLinks = async (): Promise<Array<{name: string, url: string, size: number}>> => {
-    if (files && files.length > 0) {
+    if (files.length > 0) {
       console.info('SharePoint upload disabled; files will not be saved to SharePoint. Attachments will be sent inline via Graph when available.');
     }
     return [];
@@ -459,100 +456,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     return { htmlBody, plannerText };
   };
 
-  /** Generate mailto link with pre-filled content for manual email fallback */
-  const generateManualEmailFallback = (currentUser: any) => {
-    const recipients = normalizeRecipients(toEmail);
-    const toAddress = recipients.join(';'); // Multiple recipients separated by semicolon
-    
-    const subject = `[New_CAPA_REQUEST] - Topic: ${form.shortDescription ?? ''}`;
-    
-    // Build plain text email body
-    const NL = '\r\n';
-    const val = (v?: string) => (v && v.trim() ? v.trim() : '—');
-    
-    const emailBodyLines = [
-      '🔔 NEW CAPA REQUEST',
-      '',
-      `Requestor name: ${currentUser.Title} (${currentUser.Email})`,
-      `Short Description: ${val(form.shortDescription)}`,
-      `Requestor function: ${val(form.requestorFunction)}`,
-      `Impacted function: ${val(form.impactedFunction)}`,
-      '',
-      `CAPA Source: ${
-        getSourceDetailsMeta(form.capaSource).visible
-          ? (getSourceDetailsMeta(form.capaSource).required
-              ? `Other – ${val(form.sourceDetails)}`
-              : `${form.capaSource}${form.sourceDetails?.trim() ? ` – ${val(form.sourceDetails)}` : ''}`)
-          : form.capaSource
-      }`,
-      '',
-      `CAPA Trigger: ${
-        getTriggerDetailsMeta(form.capaTrigger).visible
-          ? `${form.capaTrigger} – ${val(form.triggerOther)}`
-          : form.capaTrigger
-      }`,
-      '',
-      `CAPA Request detailed description: ${val(form.detailedDescription)}`,
-      '',
-      `Initial containment actions taken: ${val(form.initialContainment)}`,
-      '',
-      `Initial corrections taken: ${val(form.initialCorrections)}`,
-      '',
-      `Initial communications done: ${val(form.initialCommunications)}`,
-      '',
-      `Is Product Affected? ${form.isProductAffected || '—'}`,
-      `Products impacted: ${form.isProductAffected === 'Yes' ? val(form.productsImpacted) : '—'}`,
-      '',
-      `Initial Risk Assessment: ${val(form.initialRiskAssessment)}`,
-    ];
 
-    if (files && files.length > 0) {
-      emailBodyLines.push('');
-      emailBodyLines.push('⚠️ ATTACHMENTS: Please manually attach the following files to this email:');
-      Array.from(files).forEach((f, i) => {
-        emailBodyLines.push(`${i + 1}. ${f.name}`);
-      });
-    }
-
-    emailBodyLines.push('');
-    emailBodyLines.push('=== PLANNER TEXT ===');
-    emailBodyLines.push('🔔 NEW CAPA REQUEST');
-    emailBodyLines.push('');
-    emailBodyLines.push(`Requestor name: ${currentUser.Title} (${currentUser.Email})`);
-    emailBodyLines.push(`Short Description: ${val(form.shortDescription)}`);
-    emailBodyLines.push(`Requestor function: ${val(form.requestorFunction)}`);
-    emailBodyLines.push(`Impacted function: ${val(form.impactedFunction)}`);
-    emailBodyLines.push(`CAPA Source: ${
-      getSourceDetailsMeta(form.capaSource).visible
-        ? (getSourceDetailsMeta(form.capaSource).required
-            ? `Other – ${val(form.sourceDetails)}`
-            : `${form.capaSource}${form.sourceDetails?.trim() ? ` – ${val(form.sourceDetails)}` : ''}`)
-        : form.capaSource
-    }`);
-    emailBodyLines.push(`CAPA Trigger: ${
-      getTriggerDetailsMeta(form.capaTrigger).visible
-        ? `${form.capaTrigger} – ${val(form.triggerOther)}`
-        : form.capaTrigger
-    }`);
-    emailBodyLines.push(`CAPA Request detailed description: ${val(form.detailedDescription)}`);
-    emailBodyLines.push(`Initial containment actions taken: ${val(form.initialContainment)}`);
-    emailBodyLines.push(`Initial corrections taken: ${val(form.initialCorrections)}`);
-    emailBodyLines.push(`Initial communications done: ${val(form.initialCommunications)}`);
-    emailBodyLines.push(`Is Product Affected? ${form.isProductAffected || '—'}`);
-    emailBodyLines.push(`Products impacted: ${form.isProductAffected === 'Yes' ? val(form.productsImpacted) : '—'}`);
-    emailBodyLines.push(`Initial Risk Assessment: ${val(form.initialRiskAssessment)}`);
-
-    const emailBody = emailBodyLines.join(NL);
-
-    // Encode for mailto URL
-    const encodedSubject = encodeURIComponent(subject);
-    const encodedBody = encodeURIComponent(emailBody);
-    
-    // mailto link format: mailto:recipient?subject=...&body=...
-    const mailtoLink = `mailto:${toAddress}?subject=${encodedSubject}&body=${encodedBody}`;
-    
-    return mailtoLink;
-  };
 
   /** Download form data as text file for offline saving */
   const downloadFormDataAsFile = async () => {
@@ -648,12 +552,12 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         `Initial Risk Assessment: ${val(form.initialRiskAssessment)}`,
       ];
 
-      if (files && files.length > 0) {
+      if (files.length > 0) {
         fileContent.push('');
         fileContent.push('───────────────────────────────────────────────────────────');
         fileContent.push('ATTACHMENTS (manually attach these files to your email):');
         fileContent.push('───────────────────────────────────────────────────────────');
-        Array.from(files).forEach((f, i) => {
+        files.forEach((f, i) => {
           fileContent.push(`${i + 1}. ${f.name} (${(f.size / 1024).toFixed(1)} KB)`);
         });
       }
@@ -686,41 +590,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     }
   };
 
-  /** Open manual email fallback */
-  const openManualEmailFallback = async () => {
-    try {
-      // Get current user for email body
-      let currentUser: any = {
-        Title: form.requestorName?.trim() || 'User',
-        Email: '',
-      };
-      try {
-        const u = await sp.web.currentUser();
-        if (u) currentUser = u;
-      } catch (e) {
-        console.warn('Could not resolve current user; using form data.', e);
-      }
 
-      const mailtoLink = generateManualEmailFallback(currentUser);
-      
-      // Open user's email client with pre-filled content
-      window.location.href = mailtoLink;
-      
-      console.log('✅ [CapaForm] Manual email fallback opened');
-      
-      // Clear the error and show yellow warning screen
-      setError(null);
-      setSuccess(
-        'Your email client has been opened with pre-filled CAPA request content.\n\n' +
-        '📧 Please review the email, attach any files if needed, and click Send.\n\n' +
-        '⏳ Once sent, please wait until you receive a confirmation email with your request ID.'
-      );
-      setShowManualEmailWarning(true);
-    } catch (err) {
-      console.error('❌ [CapaForm] Failed to open manual email fallback:', err);
-      setError('Failed to open email client. Please contact your administrator.');
-    }
-  };
 
   const submit = async () => {
     setTriedSubmit(true);
@@ -875,26 +745,6 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     }
   };
 
-  if (showManualEmailWarning) {
-    return (
-      <div className={styles.successView} style={{ backgroundColor: '#fff3cd', borderColor: '#ffc107' }}>
-        <div className={styles.successIcon} aria-hidden style={{ fontSize: '4rem' }}>⚠️</div>
-        <h2 className={styles.successTitle} style={{ color: '#856404' }}>Email Client Opened</h2>
-        <p className={styles.successText} style={{ color: '#856404', whiteSpace: 'pre-line' }}>{success || 'Please check your email client to complete sending.'}</p>
-        <button
-          className={`${styles.btn} ${styles.primary}`}
-          onClick={() => {
-            setShowManualEmailWarning(false);
-            setSuccess(null);
-          }}
-          style={{ marginTop: '16px' }}
-        >
-          Return to Form
-        </button>
-      </div>
-    );
-  }
-
   if (showSuccess) {
     return (
       <div className={styles.successView}>
@@ -929,7 +779,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
               productsImpacted: '',
               initialRiskAssessment: '',
             }));
-            setFiles(null);
+            setFiles([]);
             setTouched({});
             setTriedSubmit(false);
             setDraftRestored(false);
@@ -952,9 +802,6 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       </div>
     );
   }
-
-  // Check if email is configured
-  const isEmailConfigured = normalizeRecipients(toEmail).length > 0;
 
   return (
     <div className={styles.root}>
@@ -1118,7 +965,92 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
 
           <div className={styles.row}>
             <label className={styles.label}>Attachments (optional)</label>
-            <input className={styles.input} type="file" multiple onChange={(e) => setFiles(e.target.files)} />
+            <div style={{ 
+              border: '1px solid #ccc', 
+              borderRadius: '4px', 
+              padding: '8px',
+              backgroundColor: '#fff',
+              minHeight: '40px'
+            }}>
+              {/* File list displayed first */}
+              {files.length > 0 && (
+                <div style={{ marginBottom: '8px' }}>
+                  {files.map((file, idx) => (
+                    <div 
+                      key={idx} 
+                      style={{ 
+                        display: 'flex', 
+                        alignItems: 'center', 
+                        justifyContent: 'space-between', 
+                        padding: '6px 8px', 
+                        marginBottom: '4px',
+                        background: '#f8fcff',
+                        border: '1px solid #cce4f7',
+                        borderRadius: '4px'
+                      }}
+                    >
+                      <span style={{ fontSize: '0.85rem', flex: 1, marginRight: '8px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        📎 {file.name} <span style={{ color: '#666', fontSize: '0.8rem' }}>({(file.size / 1024).toFixed(1)} KB)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFiles(prev => prev.filter((_, i) => i !== idx));
+                        }}
+                        style={{
+                          background: '#d13438',
+                          color: 'white',
+                          border: 'none',
+                          borderRadius: '4px',
+                          padding: '5px 8px',
+                          fontSize: '0.85rem',
+                          cursor: 'pointer',
+                          fontWeight: 600,
+                          transition: 'background 0.2s',
+                          flexShrink: 0
+                        }}
+                        onMouseEnter={(e) => e.currentTarget.style.background = '#a4262c'}
+                        onMouseLeave={(e) => e.currentTarget.style.background = '#d13438'}
+                        title="Remove file"
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              {/* File input button at the bottom */}
+              <input 
+                type="file" 
+                multiple 
+                onChange={(e) => {
+                  const selectedFiles = e.target.files;
+                  if (selectedFiles && selectedFiles.length > 0) {
+                    const newFiles = Array.from(selectedFiles);
+                    // Filter out duplicates based on name and size
+                    const uniqueNewFiles = newFiles.filter(newFile => 
+                      !files.some(existingFile => 
+                        existingFile.name === newFile.name && 
+                        existingFile.size === newFile.size
+                      )
+                    );
+                    
+                    if (uniqueNewFiles.length < newFiles.length) {
+                      const duplicateCount = newFiles.length - uniqueNewFiles.length;
+                      alert(`${duplicateCount} duplicate file${duplicateCount > 1 ? 's' : ''} skipped (already added)`);
+                    }
+                    
+                    if (uniqueNewFiles.length > 0) {
+                      setFiles(prev => [...prev, ...uniqueNewFiles]);
+                    }
+                    // Clear the input so same file can be selected again if removed
+                    e.target.value = '';
+                  }
+                }}
+                style={{ width: '100%' }}
+              />
+            </div>
           </div>
         </div>
 
@@ -1255,7 +1187,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
               productsImpacted: '',
               initialRiskAssessment: '',
             }));
-            setFiles(null);
+            setFiles([]);
             setSuccess(null);
             setError(null);
             setTouched({});
@@ -1272,27 +1204,12 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         <div className={`${styles.msg} ${styles.err}`} style={{ whiteSpace: 'pre-line' }}>
           {error}
           
-          {/* Manual email fallback button - only show if recipients are configured */}
-          {isEmailConfigured && (
-            <div style={{ marginTop: '16px' }}>
-              <p style={{ fontSize: '0.9rem', marginBottom: '12px', fontWeight: 500 }}>
-                💡 Don't lose your data! You can submit this CAPA manually.<br />
-                <strong>⚠️ Important: Do not change the email subject line.</strong>
-              </p>
-              <button
-                className={`${styles.btn} ${styles.secondary}`}
-                onClick={openManualEmailFallback}
-                type="button"
-              >
-                📧 Open Email Client to Send Manually
-              </button>
-              {files && files.length > 0 && (
-                <p style={{ fontSize: '0.85rem', marginTop: '8px', opacity: 0.8 }}>
-                  <strong>Note:</strong> You will need to manually attach your files.
-                </p>
-              )}
-            </div>
-          )}
+          <div style={{ marginTop: '16px', padding: '12px', backgroundColor: '#fff3cd', borderLeft: '4px solid #ffc107', borderRadius: '4px' }}>
+            <p style={{ fontSize: '0.9rem', margin: 0, color: '#856404', fontWeight: 500 }}>
+              💾 <strong>Don't lose your work!</strong> Click the <strong>"Save Draft"</strong> button above to save your form data.
+              You can submit it later when the issue is resolved.
+            </p>
+          </div>
         </div>
       )}
     </div>

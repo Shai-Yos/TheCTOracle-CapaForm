@@ -34,19 +34,19 @@
 }
 
 /* Responsive: Ensure equal width columns on smaller screens */
-@media (max-width: 768px) {
-  .formContainer {
-    grid-template-columns: 1fr 1fr;
-    gap: 12px 16px;
-    padding: 0 10px;
-  }
+// @media (max-width: 768px) {
+//   .formContainer {
+//     grid-template-columns: 1fr 1fr;
+//     gap: 12px 16px;
+//     padding: 0 10px;
+//   }
   
-  .leftColumn, 
-  .rightColumn {
-    min-width: 0; /* Prevent content from expanding columns */
-    max-width: 100%;
-  }
-}
+//   .leftColumn, 
+//   .rightColumn {
+//     min-width: 0; /* Prevent content from expanding columns */
+//     max-width: 100%;
+//   }
+// }
 
 /* Mobile: Stack columns vertically on very small screens */
 @media (max-width: 480px) {
