@@ -8,6 +8,7 @@ import '@pnp/sp/webs';
 import '@pnp/sp/site-users/web';  // sp.web.currentUser()
 
 import { initMsal, getToken } from '../../../Shared/msalClient';
+import { escapeHtml, filesToGraphAttachments } from '../../../Shared/emailHelpers';
 // import { sendMailWithBearerToken } from '../services/graphMail'; // <-- keep this import
 
 type YesNoEmpty = '' | 'Yes' | 'No';
@@ -166,37 +167,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
   const DRAFT_STORAGE_KEY = 'capaForm_draft';
   const DRAFT_TIMESTAMP_KEY = 'capaForm_draft_timestamp';
 
-  // Convert browser FileList into Graph fileAttachment objects ({'@odata.type','#microsoft.graph.fileAttachment', name, contentBytes})
-  const readFilesAsGraphAttachments = async (filesList: File[]) => {
-    const out: Array<any> = [];
-    
-    if (!filesList || filesList.length === 0) {
-      return out;
-    }
-    
-    for (let i = 0; i < filesList.length; i++) {
-      const f = filesList[i];
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const fr = new FileReader();
-        fr.onload = () => {
-          try {
-            const data = fr.result as string;
-            const comma = data.indexOf(',');
-            resolve(comma >= 0 ? data.substring(comma + 1) : data);
-          } catch (e) { reject(e); }
-        };
-        fr.onerror = () => reject(fr.error);
-        fr.readAsDataURL(f);
-      });
-      out.push({
-        '@odata.type': '#microsoft.graph.fileAttachment',
-        name: f.name,
-        contentBytes: base64,
-      });
-    }
-    
-    return out;
-  };
+
 
   const markTouched = (k: keyof FormState) => setTouched(prev => ({ ...prev, [k]: true }));
   const onChange =
@@ -374,12 +345,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     return [];
   };
 
-  /** Escapes HTML for safe insertion in <pre> block */
-  const escapeHtml = (s: string) =>
-    (s || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
+
 
   /** Build BOTH HTML (for email) and clean TEXT (for Planner) */
   const buildBodies = (currentUser: any) => {
@@ -672,7 +638,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
           console.warn('[MSAL] Failed to decode token payload', decodeErr);
         }
 
-        const attachmentsForGraph = await readFilesAsGraphAttachments(files);
+        const attachmentsForGraph = await filesToGraphAttachments(files);
         const payload = {
           message: {
             subject,
