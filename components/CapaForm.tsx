@@ -1165,6 +1165,9 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
           Reset
         </button>
       </div>
+      <div style={{ textAlign: 'center', marginTop: '16px', fontSize: '0.8rem', color: '#666' }}>
+        Version 1.0
+      </div>
 
       {error && (
         <div className={`${styles.msg} ${styles.err}`} style={{ whiteSpace: 'pre-line' }}>
