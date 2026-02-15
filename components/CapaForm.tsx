@@ -108,15 +108,9 @@ const getTriggerDetailsMeta = (trig: string) => {
   return { visible: false, required: false, placeholder: 'Details (optional)' };
 };
 
-/* =========================================================================
-  NOTE: Track ID generation removed per request. Previous daily-sequence
-  helpers were intentionally deleted and any display of Track Number was
-  removed from the form and emails.
-  ========================================================================= */
 
 function normalizeRecipients(raw?: string): string[] {
   const src = (raw || '').trim();
-  // ⛔ Do NOT use fallback - we want validation to fail if empty
   if (!src) {
     return []; // Return empty array if no recipient configured
   }
@@ -125,10 +119,9 @@ function normalizeRecipients(raw?: string): string[] {
   const valid = parts.filter(p => emailRe.test(p));
   return [...new Set(valid)];
 }
-// Track ID helpers removed
 
 const CapaForm: React.FC<ICapaFormProps> = (props) => {
-  // NOTE: removed msGraphClientFactory (SPO app path). Keep only your app (MSAL) + SP no-reply.
+  // app (MSAL) + SP no-reply.
   const { sp, toEmail, aadTokenProviderFactory, msalClientId, msalAuthority, msalRedirectUri } = props;
 
   const [form, setForm] = useState<FormState>({
@@ -158,7 +151,6 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
   const [success, setSuccess] = useState<string | null>(null);
   const [showSuccess, setShowSuccess] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // trackId state removed per request
   const [touched, setTouched] = useState<{ [K in keyof FormState]?: boolean }>({});
   const [triedSubmit, setTriedSubmit] = useState(false);
   const [draftRestored, setDraftRestored] = useState(false);
@@ -166,7 +158,6 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
   // Draft management constants
   const DRAFT_STORAGE_KEY = 'capaForm_draft';
   const DRAFT_TIMESTAMP_KEY = 'capaForm_draft_timestamp';
-
 
 
   const markTouched = (k: keyof FormState) => setTouched(prev => ({ ...prev, [k]: true }));
@@ -177,6 +168,31 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       markTouched(key);
     };
   const onBlur = (key: keyof FormState) => () => markTouched(key);
+
+  const resetForm = () => {
+    setForm(prev => ({
+      shortDescription: '',
+      requestorName: prev.requestorName, // Keep the auto-filled requestor name
+      requestorFunction: '',
+      impactedFunction: '',
+      capaSource: '',
+      sourceDetails: '',
+      capaTrigger: '',
+      triggerOther: '',
+      detailedDescription: '',
+      initialContainment: '',
+      initialCorrections: '',
+      initialCommunications: '',
+      isProductAffected: '',
+      productsImpacted: '',
+      initialRiskAssessment: '',
+    }));
+    setFiles([]);
+    setTouched({});
+    setTriedSubmit(false);
+    setDraftRestored(false);
+    clearDraft();
+  };
 
   const sourceMeta = getSourceDetailsMeta(form.capaSource);
   const triggerMeta = getTriggerDetailsMeta(form.capaTrigger);
@@ -285,7 +301,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         if (cu?.Title && !form.requestorName) {
           setForm(prev => ({ ...prev, requestorName: cu.Title }));
         }
-      } catch { /* ignore */ }
+      } catch { }
     })();
 
     // Try to restore draft from sessionStorage (after redirect)
@@ -294,7 +310,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       console.log('✅ [CapaForm] Draft successfully restored after authentication redirect');
     }
 
-    // Priority: Global window variables → Property pane settings
+    // Global window variables → Property pane settings
     const cid = (window as any).__MSAL_CLIENT_ID || msalClientId;
     const auth = (window as any).__MSAL_AUTHORITY || msalAuthority;
     const ruri = (window as any).__MSAL_REDIRECT_URI || msalRedirectUri;
@@ -303,7 +319,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       console.log('[MSAL] Initializing CapaForm with Client ID:', cid);
       console.log('[MSAL] Authority:', auth);
       console.log('[MSAL] Source:', (window as any).__MSAL_CLIENT_ID ? 'Global window variables' : 'Property pane');
-      // ✅ Updated to use shared msalClient with individual parameters
+      // use shared msalClient with individual parameters
       initMsal(cid, auth, ruri).catch(err => {
         console.error('[MSAL] Initialization error:', err);
       });
@@ -317,7 +333,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
 
     window.addEventListener('msal-save-draft-before-redirect', handleSaveDraft as EventListener);
 
-    // Optional diagnostic: show SPO token scopes (does NOT send any email)
+    // Print SPO (SharePoint Online) token scopes 
     (async () => {
       try {
         const tp = await aadTokenProviderFactory.getTokenProvider();
@@ -325,17 +341,17 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         const payload = JSON.parse(atob(token.split(".")[1]));
         const scopes: string = payload?.scp ?? "";
         console.log("SPO enterprise app token scopes (for info only):", scopes.split(" "));
-      } catch { /* ignore */ }
+      } catch { }
     })();
 
     // Cleanup event listener on unmount
     return () => {
       window.removeEventListener('msal-save-draft-before-redirect', handleSaveDraft as EventListener);
     };
-
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+
+  // *************************** NOT IN USE ***************************
   /** Uploads to a timestamped folder and returns file links */
   // SharePoint uploads have been disabled per request. Return empty attachments list.
   const uploadFilesAndGetLinks = async (): Promise<Array<{name: string, url: string, size: number}>> => {
@@ -344,7 +360,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     }
     return [];
   };
-
+  // *************************** NOT IN USE ***************************
 
 
   /** Build BOTH HTML (for email) and clean TEXT (for Planner) */
@@ -563,7 +579,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     setSuccess(null);
     setError(null);
 
-    // ⛔ Check if email recipient is configured BEFORE anything else
+    // Check if email recipient is configured BEFORE anything else
     console.log('[CAPA] Validating email recipient. toEmail prop:', toEmail);
     const recipients = normalizeRecipients(toEmail);
     console.log('[CAPA] Normalized recipients:', recipients);
@@ -576,7 +592,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
       return; // Stop immediately
     }
 
-    // ⛔ Check form validation
+    // Check form validation
     if (!canSubmit) {
       const errMsg = '❌ Please fill in all required fields before submitting.';
       console.error('[CAPA] Form validation failed');
@@ -588,10 +604,10 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     setSubmitting(true);
 
     try {
-      // 1️⃣ Upload files (SharePoint upload disabled; attachments sent inline via Graph when possible)
+      // 1️⃣ Upload files (attachments sent inline via Graph when possible)
       await uploadFilesAndGetLinks();
 
-      // 2️⃣ Resolve current user (for email body display only; MSAL sends from authenticated user)
+      // 2️⃣ Resolve current user (MSAL sends from authenticated user)
       let currentUser: any = {
         Title: form.requestorName?.trim() || 'User',
         Email: '', // Will be populated from sp.web.currentUser() below
@@ -622,7 +638,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
         console.log('[MSAL] Initializing and acquiring token...');
         console.log('[MSAL] Source:', (window as any).__MSAL_CLIENT_ID ? 'Global window variables' : 'Property pane');
 
-        // ✅ Updated to use shared msalClient with individual parameters
+        // use shared msalClient with individual parameters
         await initMsal(cid, auth, ruri);
         const token = await getToken(['Mail.Send'], cid, auth, ruri); // delegated scope
         console.log('[MSAL] Token acquired.');
@@ -690,12 +706,11 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
           const feedbackMsg = 
             '⚠️ Authentication Error\n\n' +
             'There was a problem with email authentication.\n' +
-            '📸 Please take a screenshot of this error and submit feedback to the team.';
+            '📸 Please take a screenshot of this error and submit feedback to the team via "Site Feedback" button.';
           throw new Error(feedbackMsg);
         }
       }
 
-      // 5️⃣ Fallback: SharePoint no-reply (if MSAL failed)
       if (!sent) {
         // This should never be reached due to error throwing above, but kept as safety
         throw new Error('Failed to send email. Please contact support.');
@@ -711,6 +726,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     }
   };
 
+  // Success screen
   if (showSuccess) {
     return (
       <div className={styles.successView}>
@@ -727,29 +743,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
             setShowSuccess(false);
             setSuccess(null);
             setSubmitting(false);
-            // Reset form to initial state (preserve requestor name since it's auto-filled and read-only)
-            setForm(prev => ({
-              shortDescription: '',
-              requestorName: prev.requestorName, // Keep the auto-filled requestor name
-              requestorFunction: '',
-              impactedFunction: '',
-              capaSource: '',
-              sourceDetails: '',
-              capaTrigger: '',
-              triggerOther: '',
-              detailedDescription: '',
-              initialContainment: '',
-              initialCorrections: '',
-              initialCommunications: '',
-              isProductAffected: '',
-              productsImpacted: '',
-              initialRiskAssessment: '',
-            }));
-            setFiles([]);
-            setTouched({});
-            setTriedSubmit(false);
-            setDraftRestored(false);
-            clearDraft();
+            resetForm();
           }}
           style={{ marginTop: '16px' }}
         >
@@ -759,6 +753,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     );
   }
 
+   // loading screen when the form is being submitted
   if (submitting) {
     return (
       <div className={styles.successView}>
@@ -769,6 +764,7 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
     );
   }
 
+   // form view with draft restored message and note about TrackWise
   return (
     <div className={styles.root}>
       {draftRestored && (
@@ -1136,30 +1132,9 @@ const CapaForm: React.FC<ICapaFormProps> = (props) => {
           disabled={submitting}
           onClick={() => {
             // Reset form (preserve requestor name since it's auto-filled and read-only)
-            setForm(prev => ({
-              shortDescription: '',
-              requestorName: prev.requestorName, // Keep the auto-filled requestor name
-              requestorFunction: '',
-              impactedFunction: '',
-              capaSource: '',
-              sourceDetails: '',
-              capaTrigger: '',
-              triggerOther: '',
-              detailedDescription: '',
-              initialContainment: '',
-              initialCorrections: '',
-              initialCommunications: '',
-              isProductAffected: '',
-              productsImpacted: '',
-              initialRiskAssessment: '',
-            }));
-            setFiles([]);
             setSuccess(null);
             setError(null);
-            setTouched({});
-            setTriedSubmit(false);
-            setDraftRestored(false);
-            clearDraft(); // Clear any saved draft
+            resetForm();
           }}
         >
           Reset
